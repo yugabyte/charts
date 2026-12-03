@@ -689,7 +689,7 @@ hooks:
 ##
 ## Perf Advisor creates "ts" on first start if it's missing, so the account needs CREATEDB. With
 ## the bundled PostgreSQL it already has that. On an external server, grant it, or create "ts"
-## yourself and let the account connect to it.
+## owned by the account (CREATE DATABASE ts OWNER <user>) so Perf Advisor can create its tables.
 ##
 ## The sub-chart's own values.yaml (charts/perf-advisor-chart/values.yaml) documents every
 ## other knob - anything set here overrides it.
@@ -777,5 +777,5 @@ perf-advisor-chart:
       user: postgres
       ## Perf Advisor's own database, not the one YugabyteDB Anywhere uses. Created on first
       ## start if missing, so the account above needs CREATEDB, unless "ts" already exists and
-      ## the account can connect to it.
+      ## the account owns it.
       dbname: ts
