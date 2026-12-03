@@ -687,8 +687,9 @@ hooks:
 ##             .name/.key to override the password with a different one.)
 ##   dbname    Perf Advisor keeps its own "ts" database, separate from YugabyteDB Anywhere's.
 ##
-## The database account needs CREATE DATABASE: Perf Advisor creates "ts" on first start. With
-## the bundled PostgreSQL it already has that; on an external server it is yours to grant.
+## Perf Advisor creates "ts" on first start if it's missing, so the account needs CREATEDB. With
+## the bundled PostgreSQL it already has that. On an external server, grant it, or create "ts"
+## owned by the account (CREATE DATABASE ts OWNER <user>) so Perf Advisor can create its tables.
 ##
 ## The sub-chart's own values.yaml (charts/perf-advisor-chart/values.yaml) documents every
 ## other knob - anything set here overrides it.
@@ -774,6 +775,7 @@ perf-advisor-chart:
       host: ""
       port: 5432
       user: postgres
-      ## Perf Advisor's own database, not the one YugabyteDB Anywhere uses. It is created on
-      ## first start, so the account above needs CREATE DATABASE.
+      ## Perf Advisor's own database, not the one YugabyteDB Anywhere uses. Created on first
+      ## start if missing, so the account above needs CREATEDB, unless "ts" already exists and
+      ## the account owns it.
       dbname: ts
