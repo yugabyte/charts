@@ -76,7 +76,7 @@ tests:
       value: postgres_user
   - equal:
       path: spec.template.spec.initContainers[?(@.name == "pg-upkeep")].resources.requests.memory
-      value: 500Mi
+      value: 1Gi
 
 - it: postgres-init mounts the whole volume and creates the new data dir
   template: statefulset.yaml

@@ -663,11 +663,11 @@ tests:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].resources
       value:
         requests:
-          cpu: 10m
-          memory: 32Mi
+          cpu: "0.1"
+          memory: 128Mi
         limits:
-          cpu: 250m
-          memory: 250Mi
+          cpu: "0.1"
+          memory: 128Mi
 
 - it: keeps the sidecar's image and resources under YBA-shaped Image and resource overrides
   template: templates/service.yaml
@@ -686,11 +686,11 @@ tests:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].resources
       value:
         requests:
-          cpu: 10m
-          memory: 32Mi
+          cpu: "0.1"
+          memory: 128Mi
         limits:
-          cpu: 250m
-          memory: 250Mi
+          cpu: "0.1"
+          memory: 128Mi
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-master")].image
       value: registry.example.com/yugabyte:2.31.0.0-b546
