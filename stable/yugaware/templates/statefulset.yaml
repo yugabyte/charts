@@ -230,6 +230,9 @@ spec:
         - image: {{ include "full_yugaware_image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           name: build-keystore
+          {{- with dig "buildKeystore" "resources" nil (.Values.initContainers | default dict) }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
           {{- if .Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" . | indent 10 }}
           {{- end }}

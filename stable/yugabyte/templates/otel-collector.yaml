@@ -68,6 +68,9 @@ spec:
   - name: init-otel-collector
     image: "{{ $root.Values.Image.repository }}:{{ $root.Values.Image.tag }}"
     imagePullPolicy: {{ $root.Values.Image.pullPolicy }}
+    {{- with dig "otelCollectorInit" "resources" nil ($root.Values.initContainers | default dict) }}
+    resources: {{- toYaml . | nindent 6 }}
+    {{- end }}
     command:
       - "sh"
       - "-c"

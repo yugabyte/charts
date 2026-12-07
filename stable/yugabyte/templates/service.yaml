@@ -367,6 +367,9 @@ spec:
           {{- if $root.Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" $root | nindent 10 }}
           {{- end }}
+          {{- with dig "certmanagerInit" "resources" nil ($root.Values.initContainers | default dict) }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
           command:
             - "/bin/bash"
             - "-c"
@@ -448,6 +451,9 @@ spec:
           imagePullPolicy: {{ $root.Values.Image.pullPolicy }}
           {{- if $root.Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" $root | nindent 10 }}
+          {{- end }}
+          {{- with dig "dataDirInit" "resources" nil ($root.Values.initContainers | default dict) }}
+          resources: {{- toYaml . | nindent 12 }}
           {{- end }}
           command:
             - "/bin/bash"

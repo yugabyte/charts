@@ -32,3 +32,80 @@ tests:
   asserts:
   - isNotEmpty:
       path: spec.template.spec.initContainers[?(@.name == "prometheus-configuration")].resources.requests
+
+# Every init container sets requests equal to limits by default (PLAT-24242), so none of them
+# stops the pod from being Guaranteed when its other containers set requests equal to limits.
+- it: build-keystore initContainer
+  template: statefulset.yaml
+  set:
+    tls.enabled: true
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "build-keystore")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 500Mi
+        limits:
+          cpu: "0.25"
+          memory: 500Mi
+
+- it: small initContainers have equal requests and limits
+  template: statefulset.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "init-permissions")].resources
+      value: &small
+        requests:
+          cpu: "0.25"
+          memory: 500Mi
+        limits:
+          cpu: "0.25"
+          memory: 500Mi
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "prometheus-configuration")].resources
+      value: *small
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "postgres-init")].resources
+      value: *small
+
+- it: ybdb-init initContainer has equal requests and limits
+  template: statefulset.yaml
+  set:
+    useYugabyteDB: true
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "ybdb-init")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 500Mi
+        limits:
+          cpu: "0.25"
+          memory: 500Mi
+
+- it: initContainers that run a Postgres server have equal requests and limits
+  template: statefulset.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "pg-major-upgrade")].resources
+      value: &pgserver
+        requests:
+          cpu: "1"
+          memory: 1Gi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "pg-upkeep")].resources
+      value: *pgserver
+
+# helm upgrade --reuse-values from a chart without initContainers.buildKeystore carries no such key.
+- it: build-keystore renders without its values
+  template: statefulset.yaml
+  set:
+    tls.enabled: true
+    initContainers.buildKeystore: null
+  asserts:
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "build-keystore")].resources

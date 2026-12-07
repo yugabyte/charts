@@ -1,0 +1,199 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/quintush/helm-unittest/master/schema/helm-testsuite.json
+suite: init and sidecar container resources
+# Every init container, and the yugabyted-ui sidecar, sets requests equal to limits by default, so
+# none of them stops a master or tserver pod whose other containers do the same from being
+# Guaranteed (PLAT-24242).
+tests:
+- it: gives yugabyted-ui equal requests and limits on the tserver pod
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yugabyted-ui")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 256Mi
+        limits:
+          cpu: "0.25"
+          memory: 256Mi
+
+- it: gives yugabyted-ui equal requests and limits on the master pod
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-master
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yugabyted-ui")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 256Mi
+        limits:
+          cpu: "0.25"
+          memory: 256Mi
+
+- it: omits yugabyted-ui resources when they are set to null
+  template: templates/service.yaml
+  set:
+    yugabytedUi:
+      resources: null
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "yugabyted-ui")].resources
+
+- it: gives data-dir-init equal requests and limits on the tserver pod
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 128Mi
+        limits:
+          cpu: "0.1"
+          memory: 128Mi
+
+- it: gives data-dir-init equal requests and limits on the master pod
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-master
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 128Mi
+        limits:
+          cpu: "0.1"
+          memory: 128Mi
+
+- it: gives certmanager-init equal requests and limits
+  template: templates/service.yaml
+  set:
+    tls:
+      enabled: true
+      certManager:
+        enabled: true
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "certmanager-init")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 128Mi
+        limits:
+          cpu: "0.1"
+          memory: 128Mi
+
+- it: merges an override into the defaults
+  template: templates/service.yaml
+  set:
+    initContainers:
+      dataDirInit:
+        resources:
+          requests:
+            memory: 256Mi
+          limits:
+            memory: 256Mi
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 256Mi
+        limits:
+          cpu: "0.1"
+          memory: 256Mi
+
+- it: omits resources when they are set to null
+  template: templates/service.yaml
+  set:
+    tls:
+      enabled: true
+      certManager:
+        enabled: true
+    initContainers:
+      certmanagerInit:
+        resources: null
+      dataDirInit:
+        resources: null
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "certmanager-init")].resources
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+
+# helm upgrade --reuse-values from a chart without initContainers carries no such key.
+- it: renders without the initContainers values
+  template: templates/service.yaml
+  set:
+    tls:
+      enabled: true
+      certManager:
+        enabled: true
+    initContainers: null
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "certmanager-init")].resources
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+
+- it: gives the collector's init container equal requests and limits
+  template: templates/otel-collector.yaml
+  set:
+    otelCollector:
+      enabled: true
+      config: "x: y"
+  documentSelector:
+    path: kind
+    value: OpenTelemetryCollector
+  asserts:
+  - equal:
+      path: spec.initContainers[?(@.name == "init-otel-collector")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 128Mi
+        limits:
+          cpu: "0.1"
+          memory: 128Mi
+
+- it: omits the collector's init container resources without the initContainers values
+  template: templates/otel-collector.yaml
+  set:
+    otelCollector:
+      enabled: true
+      config: "x: y"
+    initContainers: null
+  documentSelector:
+    path: kind
+    value: OpenTelemetryCollector
+  asserts:
+  - notExists:
+      path: spec.initContainers[?(@.name == "init-otel-collector")].resources

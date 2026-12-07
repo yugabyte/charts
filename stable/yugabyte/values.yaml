@@ -267,13 +267,15 @@ yugabytedUi:
       - node_up
   ## https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-requests-and-limits-of-pod-and-container
   ## Use the above link to learn more about Kubernetes resources configuration.
-  # resources:
-  #   requests:
-  #     cpu: "1"
-  #     memory: 1Gi
-  #   limits:
-  #     cpu: "1"
-  #     memory: 1Gi
+  ## Requests equal limits, as for initContainers below, so this sidecar does not stop the
+  ## master and tserver pods from being Guaranteed.
+  resources:
+    requests:
+      cpu: "0.25"
+      memory: 256Mi
+    limits:
+      cpu: "0.25"
+      memory: 256Mi
 
 PodManagementPolicy: Parallel
 
@@ -309,6 +311,45 @@ ybCleanup:
     limits:
       cpu: "0.25"
       memory: 250Mi
+
+## Resources for the init containers of the master and tserver pods. Each sets requests equal to
+## limits, so it does not stop a pod from being Guaranteed when the pod's other containers do the
+## same (the kubelet's static CPU manager policy pins CPUs only for Guaranteed pods). Keep the CPU
+## fractional, so an init container never takes exclusive CPUs.
+## https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-requests-and-limits-of-pod-and-container
+initContainers:
+  ## Copies the cert-manager certificate onto the data volume. Runs when
+  ## tls.certManager.enabled is set.
+  certmanagerInit:
+    resources:
+      requests:
+        cpu: "0.1"
+        memory: 128Mi
+      limits:
+        cpu: "0.1"
+        memory: 128Mi
+
+  ## Prepares the data directories for the database user. Runs on persistent storage.
+  dataDirInit:
+    resources:
+      requests:
+        cpu: "0.1"
+        memory: 128Mi
+      limits:
+        cpu: "0.1"
+        memory: 128Mi
+
+  ## Creates the OpenTelemetry collector's directories in the tserver pods (and the master
+  ## pods with otelCollector.runOnMaster) the collector sidecar is injected into. Runs when
+  ## otelCollector.enabled is set.
+  otelCollectorInit:
+    resources:
+      requests:
+        cpu: "0.1"
+        memory: 128Mi
+      limits:
+        cpu: "0.1"
+        memory: 128Mi
 
 domainName: "cluster.local"
 
