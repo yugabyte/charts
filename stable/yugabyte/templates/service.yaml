@@ -367,8 +367,8 @@ spec:
           {{- if $root.Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" $root | nindent 10 }}
           {{- end }}
-          {{- with dig "certmanagerInit" "resources" nil ($root.Values.initContainers | default dict) }}
-          resources: {{- toYaml . | nindent 12 }}
+          {{- with include "yugabyte.containerResources" (dig "certmanagerInit" "resources" nil ($root.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
           {{- end }}
           command:
             - "/bin/bash"
@@ -452,8 +452,8 @@ spec:
           {{- if $root.Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" $root | nindent 10 }}
           {{- end }}
-          {{- with dig "dataDirInit" "resources" nil ($root.Values.initContainers | default dict) }}
-          resources: {{- toYaml . | nindent 12 }}
+          {{- with include "yugabyte.containerResources" (dig "dataDirInit" "resources" nil ($root.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
           {{- end }}
           command:
             - "/bin/bash"
@@ -835,8 +835,8 @@ spec:
             trap - TERM INT;
             done \
             {{- end }}
-        {{- if $root.Values.yugabytedUi.resources }}
-        resources: {{ toYaml $root.Values.yugabytedUi.resources | nindent 10 }}
+        {{- with include "yugabyte.containerResources" $root.Values.yugabytedUi.resources }}
+        resources: {{- . | nindent 10 }}
         {{- end }}
       {{- end }}
 
@@ -1002,7 +1002,9 @@ spec:
           readOnlyRootFilesystem: true
           capabilities:
             drop: ["ALL"]
-        resources: {{ toYaml $root.Values.resources.nodeExporter | nindent 10 }}
+        {{- with include "yugabyte.containerResources" (dig "nodeExporter" nil ($root.Values.resources | default dict)) }}
+        resources: {{- . | nindent 10 }}
+        {{- end }}
         volumeMounts:
           - name: yb-node-exporter-scripts
             mountPath: /etc/yb-node-exporter

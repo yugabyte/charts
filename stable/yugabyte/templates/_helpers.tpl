@@ -857,3 +857,28 @@ Usage: include "yugabyte.extraDnsSANs" (dict "root" $root)
     {{- printf "%s\n" (tpl $san $root) -}}
   {{- end -}}
 {{- end -}}
+
+{{/*
+Renders a container's resources, giving every CPU or memory request that has no limit a limit equal
+to it. values.yaml sets only requests for the containers rendered through this, so by default each
+gets requests equal to limits, which a Guaranteed pod needs. Helm merges an override into those
+defaults, so default limits would turn an override that raises only a request into a request above
+its limit, which the API server rejects; filling the limit in here keeps such an override valid. A
+limit that is set is kept as it is. Takes the resources map, or nil; renders nothing for an empty one.
+*/}}
+{{- define "yugabyte.containerResources" -}}
+  {{- $resources := deepCopy (. | default dict) -}}
+  {{- $requests := get $resources "requests" | default dict -}}
+  {{- $limits := deepCopy (get $resources "limits" | default dict) -}}
+  {{- range $name := list "cpu" "memory" -}}
+    {{- if and (hasKey $requests $name) (not (hasKey $limits $name)) -}}
+      {{- $_ := set $limits $name (get $requests $name) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $limits -}}
+    {{- $_ := set $resources "limits" $limits -}}
+  {{- end -}}
+  {{- if $resources -}}
+    {{- toYaml $resources -}}
+  {{- end -}}
+{{- end -}}

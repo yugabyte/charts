@@ -197,3 +197,110 @@ tests:
   asserts:
   - notExists:
       path: spec.initContainers[?(@.name == "init-otel-collector")].resources
+
+# Helm merges an override into the defaults, so a default limit would leave an override that raises
+# only a request with a request above its limit, which the API server rejects. A request without a
+# limit gets a limit equal to it instead.
+- it: gives a raised init container request a matching limit
+  template: templates/service.yaml
+  set:
+    initContainers:
+      dataDirInit:
+        resources:
+          requests:
+            memory: 512Mi
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "data-dir-init")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 512Mi
+        limits:
+          cpu: "0.1"
+          memory: 512Mi
+
+- it: gives a raised yugabyted-ui request a matching limit
+  template: templates/service.yaml
+  set:
+    yugabytedUi:
+      resources:
+        requests:
+          cpu: "1"
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yugabyted-ui")].resources
+      value:
+        requests:
+          cpu: "1"
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 256Mi
+
+- it: keeps a yugabyted-ui limit that is set
+  template: templates/service.yaml
+  set:
+    yugabytedUi:
+      resources:
+        limits:
+          cpu: "1"
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yugabyted-ui")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 256Mi
+        limits:
+          cpu: "1"
+          memory: 256Mi
+
+- it: gives the node-exporter sidecar equal requests and limits
+  template: templates/service.yaml
+  set:
+    nodeExporter.enabled: true
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yb-node-exporter")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 128Mi
+        limits:
+          cpu: "0.1"
+          memory: 128Mi
+
+- it: gives a raised node-exporter request a matching limit
+  template: templates/service.yaml
+  set:
+    nodeExporter.enabled: true
+    resources:
+      nodeExporter:
+        requests:
+          memory: 256Mi
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yb-node-exporter")].resources
+      value:
+        requests:
+          cpu: "0.1"
+          memory: 256Mi
+        limits:
+          cpu: "0.1"
+          memory: 256Mi

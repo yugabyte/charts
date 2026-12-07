@@ -230,8 +230,8 @@ spec:
         - image: {{ include "full_yugaware_image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           name: build-keystore
-          {{- with dig "buildKeystore" "resources" nil (.Values.initContainers | default dict) }}
-          resources: {{- toYaml . | nindent 12 }}
+          {{- with include "yugaware.containerResources" (dig "buildKeystore" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
           {{- end }}
           {{- if .Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" . | indent 10 }}
@@ -267,9 +267,9 @@ spec:
         # non-root deployment (general non-root or OCP).
         - image: {{ include "full_yugaware_image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if .Values.initContainers.initPermissions.resources }}
-          resources: {{- toYaml .Values.initContainers.initPermissions.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "initPermissions" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           name: init-permissions
           command:
             - 'bash'
@@ -289,9 +289,9 @@ spec:
         {{- if .Values.prometheus.enabled }}
         - image: {{ include "full_yugaware_image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          {{- if .Values.initContainers.prometheusConfiguration.resources }}
-          resources: {{- toYaml .Values.initContainers.prometheusConfiguration.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "prometheusConfiguration" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           name: prometheus-configuration
           command:
             - 'bash'
@@ -324,9 +324,9 @@ spec:
         # the Red Hat image needs before it chmods its data dir.
         - image: {{ include "full_image" (dict "containerName" "postgres" "root" .) }}
           name: postgres-init
-          {{- if .Values.initContainers.dbInit.resources }}
-          resources: {{- toYaml .Values.initContainers.dbInit.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "dbInit" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/bash", "/pg_prerun/pg-prerun.sh"]
           {{- if .Values.containerSecurityContext.enabled }}
@@ -344,9 +344,9 @@ spec:
         {{- else if .Values.securityContext.enabled }}
         - image: {{ include "full_image" (dict "containerName" "ybdb" "root" .) }}
           name: ybdb-init
-          {{- if .Values.initContainers.dbInit.resources }}
-          resources: {{- toYaml .Values.initContainers.dbInit.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "dbInit" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/bash", "/ybdb_prerun/ybdb-prerun.sh"]
           {{- if .Values.containerSecurityContext.enabled }}
@@ -371,9 +371,9 @@ spec:
         {{- if and (not .Values.useYugabyteDB) (not .Values.postgres.external.host) }}
         - image: {{ include "full_image" (dict "containerName" "postgresUpgrade" "root" .) }}
           name: pg-major-upgrade
-          {{- if .Values.initContainers.pgMajorUpgrade.resources }}
-          resources: {{- toYaml .Values.initContainers.pgMajorUpgrade.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "pgMajorUpgrade" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           {{- if .Values.containerSecurityContext.enabled }}
           {{- include "getSecurityContext" . | indent 10 }}
@@ -398,9 +398,9 @@ spec:
         # postgres accepts any client. Last, so it sees the cluster pg-major-upgrade left.
         - image: {{ include "full_image" (dict "containerName" "postgres" "root" .) }}
           name: pg-upkeep
-          {{- if .Values.initContainers.pgUpkeep.resources }}
-          resources: {{- toYaml .Values.initContainers.pgUpkeep.resources | nindent 12 }}
-          {{ end -}}
+          {{- with include "yugaware.containerResources" (dig "pgUpkeep" "resources" nil (.Values.initContainers | default dict)) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/bin/bash", "/pg_upkeep/pg-upkeep.sh"]
           {{- if .Values.containerSecurityContext.enabled }}

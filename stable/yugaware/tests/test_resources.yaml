@@ -109,3 +109,57 @@ tests:
   asserts:
   - notExists:
       path: spec.template.spec.initContainers[?(@.name == "build-keystore")].resources
+
+# Before PLAT-24242 these init containers set requests only, so an existing override raises only
+# requests. Helm merges it into the defaults; a default limit would leave the request above it,
+# which the API server rejects. A request without a limit gets a limit equal to it instead.
+- it: gives a raised initContainer request a matching limit
+  template: statefulset.yaml
+  set:
+    initContainers.pgUpkeep.resources.requests.memory: 2Gi
+    initContainers.pgMajorUpgrade.resources.requests.cpu: "2"
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "pg-upkeep")].resources
+      value:
+        requests:
+          cpu: "1"
+          memory: 2Gi
+        limits:
+          cpu: "1"
+          memory: 2Gi
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "pg-major-upgrade")].resources
+      value:
+        requests:
+          cpu: "2"
+          memory: 1Gi
+        limits:
+          cpu: "2"
+          memory: 1Gi
+
+- it: keeps an initContainer limit that is set
+  template: statefulset.yaml
+  set:
+    initContainers.dbInit.resources.limits.cpu: "1"
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[?(@.name == "postgres-init")].resources
+      value:
+        requests:
+          cpu: "0.25"
+          memory: 500Mi
+        limits:
+          cpu: "1"
+          memory: 500Mi
+
+- it: initContainers render without their values
+  template: statefulset.yaml
+  set:
+    tls.enabled: true
+    initContainers: null
+  asserts:
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "pg-upkeep")].resources
+  - notExists:
+      path: spec.template.spec.initContainers[?(@.name == "build-keystore")].resources

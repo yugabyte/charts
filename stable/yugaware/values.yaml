@@ -554,11 +554,12 @@ jdbcParams: ""
 # pdbPolicyVersionOverride: "v1beta1"
 pdbPolicyVersionOverride: ""
 
-## Resources for the init containers of the yugaware pod. Each sets requests equal to limits, so
-## an init container never stops the pod from being Guaranteed when its other containers set
-## requests equal to limits too. Init containers run one at a time before the others start, so
-## the pod's scheduling footprint is the larger of the biggest init container and the sum of the
-## other containers: at these sizes, the init containers do not add to it.
+## Resources for the init containers of the yugaware pod. Each CPU or memory request without a
+## limit gets a limit equal to it, so an init container never stops the pod from being Guaranteed
+## when its other containers set requests equal to limits too. Raising a request raises its limit
+## with it; set limits to choose them yourself. Init containers run one at a time before the others
+## start, so the pod's scheduling footprint is the larger of the biggest init container and the sum
+## of the other containers: at these sizes, the init containers do not add to it.
 ## https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-requests-and-limits-of-pod-and-container
 initContainers:
   ## Builds the BCFKS keystore from the TLS certificate with keytool, a JVM. Runs when
@@ -568,16 +569,10 @@ initContainers:
       requests:
         cpu: "0.25"
         memory: 500Mi
-      limits:
-        cpu: "0.25"
-        memory: 500Mi
 
   prometheusConfiguration:
     resources:
       requests:
-        cpu: "0.25"
-        memory: 500Mi
-      limits:
         cpu: "0.25"
         memory: 500Mi
 
@@ -588,28 +583,19 @@ initContainers:
       requests:
         cpu: "0.25"
         memory: 500Mi
-      limits:
-        cpu: "0.25"
-        memory: 500Mi
 
   dbInit:
     resources:
       requests:
         cpu: "0.25"
         memory: 500Mi
-      limits:
-        cpu: "0.25"
-        memory: 500Mi
 
   ## Bundled Postgres major-version migration (image.postgresUpgrade). pg_upgrade starts the
   ## old and the new server in turn, each with the shared_buffers from postgres.sampleConfig, so
-  ## raise the memory here whenever you raise shared_buffers there.
+  ## raise the memory request here whenever you raise shared_buffers there; the limit follows it.
   pgMajorUpgrade:
     resources:
       requests:
-        cpu: "1"
-        memory: 1Gi
-      limits:
         cpu: "1"
         memory: 1Gi
 
@@ -619,9 +605,6 @@ initContainers:
   pgUpkeep:
     resources:
       requests:
-        cpu: "1"
-        memory: 1Gi
-      limits:
         cpu: "1"
         memory: 1Gi
 
