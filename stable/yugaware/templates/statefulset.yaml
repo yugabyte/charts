@@ -667,6 +667,14 @@ spec:
                   fieldPath: metadata.namespace
             - name: PVC_NAME
               value: {{ .Release.Name }}-yugaware-storage
+          {{- if .Values.prometheus.enabled }}
+            # Perf Advisor memory precheck budget when kube-state-metrics isn't deployed.
+            - name: PROMETHEUS_MEMORY_REQUEST_BYTES
+              valueFrom:
+                resourceFieldRef:
+                  containerName: prometheus
+                  resource: requests.memory
+          {{- end }}
           {{- if .Values.tls.enabled }}
             - name: YBA_KEYSTORE_PASSWORD
               valueFrom:
