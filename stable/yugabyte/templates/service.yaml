@@ -526,14 +526,14 @@ spec:
             - -v
             - -c
             - |
-              {{- include "yugabyte.fs_data_dirs_probe" $storageInfo | nindent 14 }};
-              exit_code="$?";
-              echo "disk check exited with: ${exit_code}";
-              exit "${exit_code}"
+              {{- include "yugabyte.fs_data_dirs_liveness_probe" (dict "count" $storageInfo.count "timeout" $root.Values.livenessProbe.timeoutSeconds) | nindent 14 }}
           failureThreshold: {{ $root.Values.livenessProbe.failureThreshold }}
           periodSeconds: {{ $root.Values.livenessProbe.periodSeconds }}
           successThreshold: {{ $root.Values.livenessProbe.successThreshold }}
           timeoutSeconds: {{ $root.Values.livenessProbe.timeoutSeconds }}
+          {{- with $root.Values.livenessProbe.terminationGracePeriodSeconds }}
+          terminationGracePeriodSeconds: {{ . }}
+          {{- end }}
         {{- end }}
         {{- end }}
         {{- if (and (eq $service.name "yb-masters") (include "yugabyte.master.startupProbe" $root)) }}

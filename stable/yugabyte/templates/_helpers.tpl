@@ -291,6 +291,62 @@ echo "disk check at: $(date)" \
   && sync {{ template "yugabyte.fs_data_dirs_probe_files" . }}
 {{- end -}}
 
+{{/*
+Liveness probe disk check. Takes a dict with "count" (data disks) and "timeout"
+(the probe's timeoutSeconds).
+
+The write and sync run in a background child whose stdin, stdout and stderr are
+/dev/null. A sync on a hung disk sleeps uninterruptibly, so it can be neither
+killed nor timed out; when it held the exec's output pipe, as a foreground
+command does, containerd waited for the pipe to close before returning the
+probe's timeout, and the kubelet runs one probe at a time per container. A hang
+then counted as a single failure, reported when the disk came back, and never
+reached failureThreshold. Detached, the probe fails within its timeout.
+
+A child still running from an earlier probe means the disk has not answered
+since: fail at once rather than start another. It is matched by pid and start
+time because /tmp can outlive a container restart and pids are reused.
+*/}}
+{{- define "yugabyte.fs_data_dirs_liveness_probe" -}}
+state_dir=/tmp/yb-liveness-probe
+mkdir -p "${state_dir}"
+proc_start_time() {
+  local stat
+  read -r -a stat 2>/dev/null < "/proc/$1/stat" && echo "${stat[21]}"
+}
+if read -r pid start_time 2>/dev/null < "${state_dir}/inflight" \
+    && [ -n "${start_time}" ] \
+    && [ "$(proc_start_time "${pid}")" = "${start_time}" ]; then
+  echo "disk check started at $(cat "${state_dir}/started_at" 2>/dev/null) has not returned"
+  exit 1
+fi
+rm -f "${state_dir}/done"
+( echo "disk check at: $(date)" \
+    | tee {{ template "yugabyte.fs_data_dirs_probe_files" . }} > /dev/null \
+    && sync {{ template "yugabyte.fs_data_dirs_probe_files" . }} \
+    && touch "${state_dir}/done" ) < /dev/null > /dev/null 2>&1 &
+child=$!
+echo "${child} $(proc_start_time "${child}")" > "${state_dir}/inflight"
+date -u +%FT%TZ > "${state_dir}/started_at"
+{{- /* Poll for slightly less than the probe timeout, so the probe reports its own result. */}}
+{{- $polls := sub (mul (int .timeout) 10) 2 | int }}
+for _ in $(seq 1 {{ max $polls 1 }}); do
+  [ -f "${state_dir}/done" ] && break
+  kill -0 "${child}" 2>/dev/null || break
+  sleep 0.1
+done
+if [ -f "${state_dir}/done" ]; then
+  echo "disk check passed"
+  exit 0
+fi
+if kill -0 "${child}" 2>/dev/null; then
+  echo "disk check did not finish within {{ .timeout }}s"
+else
+  echo "disk check failed"
+fi
+exit 1
+{{- end -}}
+
 
 {{/*
 Generate server FQDN.

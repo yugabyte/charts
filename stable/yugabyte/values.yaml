@@ -963,6 +963,11 @@ livenessProbe:
   periodSeconds: 10
   successThreshold: 1
   timeoutSeconds: 1
+  ## Grace period for a restart caused by this probe, instead of the pod's
+  ## terminationGracePeriodSeconds (300). A server whose disk has hung cannot
+  ## shut down cleanly, so a long grace period only delays the kill.
+  ## Needs Kubernetes 1.25 or later.
+  # terminationGracePeriodSeconds: 10
 
 ## Custom livenessProbe that overrides the default one
 ## Example:
