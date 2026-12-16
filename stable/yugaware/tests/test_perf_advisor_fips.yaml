@@ -1,0 +1,63 @@
+# yugaware.fips.enabled puts YugabyteDB Anywhere in approved-only mode. Perf Advisor has its own
+# fips.enabled, and Helm resolves values before templates render, so this chart cannot pass its
+# setting down; the validation template is what keeps the two from disagreeing.
+#
+# The deployment template checksums the sibling ConfigMaps and Secrets it mounts, so they have to
+# be rendered alongside it.
+suite: Perf Advisor sub-chart FIPS mode
+templates:
+- charts/perf-advisor-chart/templates/deployment.yaml
+- charts/perf-advisor-chart/templates/perf-advisor-certs.yaml
+- charts/perf-advisor-chart/templates/perf-advisor-collector-topology.yaml
+- charts/perf-advisor-chart/templates/perf-advisor-metrics-export-topology.yaml
+- charts/perf-advisor-chart/templates/perf-advisor-properties.yaml
+- charts/perf-advisor-chart/templates/perf-advisor-secret.yaml
+- charts/perf-advisor-chart/templates/postgres-secret.yaml
+- perf-advisor-validation.yaml
+tests:
+- it: accepts FIPS mode off for both by default
+  template: perf-advisor-validation.yaml
+  asserts:
+  - notFailedTemplate: {}
+
+- it: runs Perf Advisor in approved-only mode with YugabyteDB Anywhere
+  template: charts/perf-advisor-chart/templates/deployment.yaml
+  set:
+    yugaware.fips.enabled: true
+    perf-advisor-chart.fips.enabled: true
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "perf-advisor")].env[?(@.name == "JAVA_OPTS")].value
+      pattern: -Dorg\.bouncycastle\.fips\.approved_only=true
+
+- it: accepts FIPS mode on for both
+  template: perf-advisor-validation.yaml
+  set:
+    yugaware.fips.enabled: true
+    perf-advisor-chart.fips.enabled: true
+  asserts:
+  - notFailedTemplate: {}
+
+- it: rejects FIPS mode on for YugabyteDB Anywhere only
+  template: perf-advisor-validation.yaml
+  set:
+    yugaware.fips.enabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: 'perf-advisor-chart\.fips\.enabled is false but yugaware\.fips\.enabled is true'
+
+- it: rejects FIPS mode on for Perf Advisor only
+  template: perf-advisor-validation.yaml
+  set:
+    perf-advisor-chart.fips.enabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: 'perf-advisor-chart\.fips\.enabled is true but yugaware\.fips\.enabled is false'
+
+- it: says nothing when Perf Advisor is disabled
+  template: perf-advisor-validation.yaml
+  set:
+    yugaware.fips.enabled: true
+    perf-advisor-chart.yugaware.enabled: false
+  asserts:
+  - notFailedTemplate: {}
