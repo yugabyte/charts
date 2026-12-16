@@ -15,9 +15,9 @@ tests:
   - matchRegex:
       path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.exec.command[3]
       pattern: 'sync "/mnt/disk0/disk.check" "/mnt/disk1/disk.check"'
-  - matchRegex:
+  - notMatchRegex:
       path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.exec.command[3]
-      pattern: 'has not returned'
+      pattern: '/tmp'
   - notExists:
       path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.terminationGracePeriodSeconds
 
