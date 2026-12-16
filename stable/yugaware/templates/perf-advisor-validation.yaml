@@ -96,6 +96,16 @@
 {{- end }}
 
 {{- /*
+  FIPS mode is a property of the deployment, not of one component: running Perf Advisor outside
+  approved-only mode while YugabyteDB Anywhere is inside it leaves the deployment only partly
+  compliant, and nothing at runtime would report it.
+*/}}
+{{- $paFips := (($paRoot.fips) | default dict).enabled | default false }}
+{{- if ne (toString $paFips) (toString .Values.yugaware.fips.enabled) }}
+  {{- fail (printf "\n\nperf-advisor-chart.fips.enabled is %v but yugaware.fips.enabled is %v.\nFIPS mode has to be on for both or neither.\n%s\n" $paFips .Values.yugaware.fips.enabled $fix) }}
+{{- end }}
+
+{{- /*
   The sub-chart's db-init init container runs psql and pg_isready against the database in the
   YugabyteDB Anywhere pod, so it should be the image that pod already runs - not just the same
   postgres version. Letting them drift pulls a second postgres onto the node, and since this

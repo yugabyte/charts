@@ -674,6 +674,12 @@ perf-advisor-chart:
   yugaware:
     enabled: true
 
+  ## Must mirror yugaware.fips.enabled above. Helm resolves values before templates render, so
+  ## this chart cannot pass its own setting down - templates/perf-advisor-validation.yaml fails
+  ## the render if the two disagree.
+  fips:
+    enabled: false
+
   ## commonLabels, securityContext and containerSecurityContext must mirror the top-level values
   ## of the same names: Helm does not pass them down, and templates/perf-advisor-validation.yaml
   ## fails the render if they differ. The sub-chart's defaults already match this chart's.
