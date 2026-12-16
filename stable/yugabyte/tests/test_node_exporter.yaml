@@ -664,7 +664,7 @@ tests:
   asserts:
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].image
-      value: quay.io/yugabyte/node-exporter-fips:1.12.1-fips-b4
+      value: quay.io/yugabyte/node-exporter-fips:1.13.1-fips-b1
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].imagePullPolicy
       value: IfNotPresent
@@ -690,7 +690,7 @@ tests:
   asserts:
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].image
-      value: quay.io/yugabyte/node-exporter-fips:1.12.1-fips-b4
+      value: quay.io/yugabyte/node-exporter-fips:1.13.1-fips-b1
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].resources
       value:
@@ -717,7 +717,7 @@ tests:
   asserts:
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].image
-      value: mirror.example.com/yugabyte/node-exporter-fips:1.12.1-fips-b4
+      value: mirror.example.com/yugabyte/node-exporter-fips:1.13.1-fips-b1
   - equal:
       path: spec.template.spec.containers[?(@.name=="yb-node-exporter")].imagePullPolicy
       value: IfNotPresent

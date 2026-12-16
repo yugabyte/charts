@@ -31,17 +31,19 @@ already deploys, which means three values it depends on:
 | `yugaware.service.enabled` | `true` | Publishes Prometheus on port 9090 of `<release>-yugaware-ui` |
 | `prometheus.enableRemoteWriteReceiver` | `true` | Lets Perf Advisor remote-write the metrics it collects |
 
-Perf Advisor creates its own `ts` database on first start and reads the password from the
-`<release>-yugaware-global-config` secret.
+Perf Advisor creates its own `ts` database on first start if it's missing, and reads the
+password from the `<release>-yugaware-global-config` secret.
 
 `<release>-postgres` is only published for the database running inside the yugaware pod —
 the bundled PostgreSQL, or YugabyteDB when `useYugabyteDB` is set, in which case the Service
 maps port 5432 onto the YSQL port. With an external database there is nothing in the pod to
 select, and Perf Advisor is pointed straight at the server instead (below).
 
-The account Perf Advisor connects as needs **`CREATE DATABASE`** — it creates its own `ts`
-database on first start, separate from the one YugabyteDB Anywhere uses. The bundled
-PostgreSQL already grants this; on an external server it is yours to grant.
+To create `ts`, separate from the database YugabyteDB Anywhere uses, the account Perf Advisor
+connects as needs **`CREATEDB`**. The bundled PostgreSQL already grants this. On an external
+server, either grant it, or create `ts` owned by that account
+(`CREATE DATABASE ts OWNER <user>`). Owning it lets Perf Advisor create its tables; since
+PostgreSQL 15, other roles can't create objects in `public`.
 
 ### Non-default database topologies
 
