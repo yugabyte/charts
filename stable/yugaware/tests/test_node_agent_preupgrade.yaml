@@ -132,3 +132,32 @@ tests:
       pattern: '(?m)^\s*default\.host="pg\.example\.com"\s*$'
     documentIndex: 1
 
+
+# The precheck reads FIPS mode from the same flag as the platform, to check its entropy source.
+- it: passes FIPS mode to the precheck
+  set:
+    yugaware:
+      fips:
+        enabled: true
+  kubernetesProvider:
+    scheme:
+      "v1/Service": {gvr: {version: "v1", resource: "services"}, namespaced: true}
+    objects:
+    - {kind: Service, apiVersion: v1, metadata: {name: yba-test-postgres, namespace: yb-platform}}
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[0].args[1]
+      pattern: 'bin/yugaware -Dconfig\.file=/data/application\.docker\.conf -Dorg\.bouncycastle\.fips\.approved_only=true -Dyba_upgrade_precheck=true '
+    documentIndex: 0
+
+- it: leaves FIPS mode off in the precheck by default
+  kubernetesProvider:
+    scheme:
+      "v1/Service": {gvr: {version: "v1", resource: "services"}, namespaced: true}
+    objects:
+    - {kind: Service, apiVersion: v1, metadata: {name: yba-test-postgres, namespace: yb-platform}}
+  asserts:
+  - notMatchRegex:
+      path: spec.template.spec.containers[0].args[1]
+      pattern: 'approved_only'
+    documentIndex: 0

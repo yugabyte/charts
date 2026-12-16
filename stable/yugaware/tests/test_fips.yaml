@@ -63,6 +63,52 @@ tests:
       path: data["build-keystore.sh"]
       pattern: '-J-Dorg\.bouncycastle\.native\.loader\.install_dir="\$\{BC_NATIVE_DIR\}"'
 
+# BouncyCastle's native random source reads RDSEED, which fails where it is exhausted, so keytool
+# runs on BouncyCastle's Java code. Outside FIPS mode it seeds from /dev/urandom.
+- it: keytool stays off RDSEED and seeds from /dev/urandom with FIPS off
+  set:
+    tls:
+      enabled: true
+  asserts:
+  - template: templates/keystore.yaml
+    matchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'ENTROPY_FLAGS=\(-J-Dorg\.bouncycastle\.native\.cpu_variant=java\)'
+  - template: templates/keystore.yaml
+    matchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'securerandom\.strongAlgorithms=NativePRNGNonBlocking:SUN'
+  - template: templates/keystore.yaml
+    matchRegex:
+      path: data["build-keystore.sh"]
+      pattern: '"\$\{ENTROPY_FLAGS\[@\]\}"'
+  - template: templates/keystore.yaml
+    notMatchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'head -c 1024 /dev/random'
+
+# FIPS mode keeps /dev/random, so the keystore job refuses a node where it cannot keep up.
+- it: keytool keeps /dev/random in FIPS mode and checks that it keeps up
+  set:
+    tls:
+      enabled: true
+    yugaware:
+      fips:
+        enabled: true
+  asserts:
+  - template: templates/keystore.yaml
+    matchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'ENTROPY_FLAGS=\(-J-Dorg\.bouncycastle\.native\.cpu_variant=java\)'
+  - template: templates/keystore.yaml
+    matchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'timeout 5 head -c 1024 /dev/random'
+  - template: templates/keystore.yaml
+    notMatchRegex:
+      path: data["build-keystore.sh"]
+      pattern: 'java\.security\.properties'
+
 # The keystore is BCFKS whenever TLS is on, FIPS or not: ssl-config parses PEM itself and
 # re-wraps it outside the validated provider, which approved-only mode rejects, and using one
 # format everywhere keeps the two modes on the same path.
