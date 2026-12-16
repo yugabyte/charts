@@ -964,7 +964,9 @@ livenessProbe:
   failureThreshold: 3
   periodSeconds: 10
   successThreshold: 1
-  timeoutSeconds: 1
+  ## Bounds one check. The disk check stops 400ms short of it to report its own
+  ## result, so values below 3 leave a slow volume little headroom.
+  timeoutSeconds: 3
   ## Grace period for a restart caused by this probe, instead of the pod's
   ## terminationGracePeriodSeconds (300). yb-master and yb-tserver exit on SIGTERM
   ## unless started with --graceful_shutdown, whose shutdown can hang on a stuck

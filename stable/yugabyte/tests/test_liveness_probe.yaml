@@ -33,21 +33,45 @@ tests:
       path: spec.template.spec.containers[?(@.name == "yb-master")].livenessProbe.exec.command[3]
       pattern: '\) < /dev/null > /dev/null 2>&1 &'
 
-- it: polls for slightly less than the probe timeout
+- it: polls until 400ms before the default 3s timeout
   template: templates/service.yaml
   set:
     oldNamingStyle: true
-    livenessProbe.timeoutSeconds: 3
   documentSelector:
     path: metadata.name
     value: yb-tserver
   asserts:
   - matchRegex:
       path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.exec.command[3]
-      pattern: 'seq 1 28\)'
+      pattern: 'seq 1 26\)'
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.exec.command[3]
+      pattern: 'did not finish within 3s'
   - equal:
       path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.timeoutSeconds
       value: 3
+
+- it: keeps the 400ms margin with a 1s timeout
+  template: templates/service.yaml
+  set:
+    oldNamingStyle: true
+    livenessProbe.timeoutSeconds: 1
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "yb-tserver")].livenessProbe.exec.command[3]
+      pattern: 'seq 1 6\)'
+
+- it: fails to render without a timeout
+  template: templates/service.yaml
+  set:
+    oldNamingStyle: true
+    livenessProbe.timeoutSeconds: null
+  asserts:
+  - failedTemplate:
+      errorPattern: 'livenessProbe.timeoutSeconds is required'
 
 - it: sets the probe-level grace period when configured
   template: templates/service.yaml

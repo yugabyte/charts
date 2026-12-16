@@ -313,14 +313,16 @@ liveness failure has started killing it.
     | tee {{ template "yugabyte.fs_data_dirs_probe_files" . }} > /dev/null \
     && sync {{ template "yugabyte.fs_data_dirs_probe_files" . }} ) < /dev/null > /dev/null 2>&1 &
 child=$!
-{{- /* Poll for slightly less than the probe timeout, so the probe reports its own result. */}}
-{{- $polls := sub (mul (int .timeout) 10) 2 | int }}
+{{- $timeout := required "livenessProbe.timeoutSeconds is required" .timeout | int }}
+{{- /* Stop polling 400ms before the kubelet's deadline, which also covers exec
+setup, bash and a sleep per poll, so the probe reports its own result. */}}
+{{- $polls := div (sub (mul $timeout 1000) 400) 100 | int }}
 for _ in $(seq 1 {{ max $polls 1 }}); do
   kill -0 "${child}" 2>/dev/null || break
   sleep 0.1
 done
 if kill -0 "${child}" 2>/dev/null; then
-  echo "disk check did not finish within {{ .timeout }}s"
+  echo "disk check did not finish within {{ $timeout }}s"
   exit 1
 fi
 wait "${child}"
