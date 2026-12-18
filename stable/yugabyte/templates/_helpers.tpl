@@ -291,6 +291,46 @@ echo "disk check at: $(date)" \
   && sync {{ template "yugabyte.fs_data_dirs_probe_files" . }}
 {{- end -}}
 
+{{/*
+Liveness probe disk check. Takes a dict with "count" (data disks) and "timeout"
+(the probe's timeoutSeconds).
+
+The write and sync run in a background child whose stdin, stdout and stderr are
+/dev/null. A sync on a hung disk sleeps uninterruptibly, so it can be neither
+killed nor timed out; when it held the exec's output pipe, as a foreground
+command does, containerd waited for the pipe to close before returning the
+probe's timeout, and the kubelet runs one probe at a time per container. A hang
+then counted as a single failure, reported when the disk came back, and never
+reached failureThreshold. Detached, the probe fails within its timeout.
+
+The probe keeps no state between runs. A check still stuck from an earlier probe
+is not waited for: each probe starts its own, so a hung disk holds at most
+failureThreshold of them, because the kubelet stops probing a container once a
+liveness failure has started killing it.
+*/}}
+{{- define "yugabyte.fs_data_dirs_liveness_probe" -}}
+( echo "disk check at: $(date)" \
+    | tee {{ template "yugabyte.fs_data_dirs_probe_files" . }} > /dev/null \
+    && sync {{ template "yugabyte.fs_data_dirs_probe_files" . }} ) < /dev/null > /dev/null 2>&1 &
+child=$!
+{{- $timeout := required "livenessProbe.timeoutSeconds is required" .timeout | int }}
+{{- /* Stop polling 400ms before the kubelet's deadline, which also covers exec
+setup, bash and a sleep per poll, so the probe reports its own result. */}}
+{{- $polls := div (sub (mul $timeout 1000) 400) 100 | int }}
+for _ in $(seq 1 {{ max $polls 1 }}); do
+  kill -0 "${child}" 2>/dev/null || break
+  sleep 0.1
+done
+if kill -0 "${child}" 2>/dev/null; then
+  echo "disk check did not finish within {{ $timeout }}s"
+  exit 1
+fi
+wait "${child}"
+exit_code="$?"
+echo "disk check exited with: ${exit_code}"
+exit "${exit_code}"
+{{- end -}}
+
 
 {{/*
 Generate server FQDN.
