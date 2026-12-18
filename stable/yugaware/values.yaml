@@ -554,11 +554,24 @@ jdbcParams: ""
 # pdbPolicyVersionOverride: "v1beta1"
 pdbPolicyVersionOverride: ""
 
+## Resources for the init containers of the yugaware pod. Each CPU or memory request without a
+## limit gets a limit equal to it, so an init container never stops the pod from being Guaranteed
+## when its other containers set requests equal to limits too. Raising a request raises its limit
+## with it; set limits to choose them yourself. Init containers run one at a time before the others
+## start, so the pod's scheduling footprint is the larger of the biggest init container and the sum
+## of the other containers: at these sizes, the init containers do not add to it.
+## https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-requests-and-limits-of-pod-and-container
 initContainers:
+  ## Builds the BCFKS keystore from the TLS certificate with keytool, a JVM. Runs when
+  ## tls.enabled is set.
+  buildKeystore:
+    resources:
+      requests:
+        cpu: "0.25"
+        memory: 500Mi
+
   prometheusConfiguration:
     resources:
-      ## https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#resource-requests-and-limits-of-pod-and-container
-      ## Use the above link to learn more about Kubernetes resources configuration.
       requests:
         cpu: "0.25"
         memory: 500Mi
@@ -577,20 +590,23 @@ initContainers:
         cpu: "0.25"
         memory: 500Mi
 
-  ## Bundled Postgres major-version migration (image.postgresUpgrade).
+  ## Bundled Postgres major-version migration (image.postgresUpgrade). pg_upgrade starts the
+  ## old and the new server in turn, each with the shared_buffers from postgres.sampleConfig, so
+  ## raise the memory request here whenever you raise shared_buffers there; the limit follows it.
   pgMajorUpgrade:
     resources:
       requests:
-        cpu: "0.5"
-        memory: 500Mi
+        cpu: "1"
+        memory: 1Gi
 
   ## Bundled Postgres upkeep before it serves: rebuilds text indexes after a change of
-  ## glibc and gathers statistics after a migration, on a temporary server.
+  ## glibc and gathers statistics after a migration, on a temporary server that runs on
+  ## Postgres' built-in settings (128MB shared_buffers), not postgres.sampleConfig.
   pgUpkeep:
     resources:
       requests:
-        cpu: "0.5"
-        memory: 500Mi
+        cpu: "1"
+        memory: 1Gi
 
 preupgradeChecks:
   enabled: true
