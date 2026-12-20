@@ -1,0 +1,35 @@
+suite: certmanager-init retries
+set:
+  tls.enabled: true
+  tls.certManager.enabled: true
+tests:
+- it: treats the destination as a link even when it already resolves to a directory
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-master
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: 'ln -sT -- "\$certdir" "\$dest"'
+  - matchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: 'readlink "\$dest".*== "\$certdir"'
+  - notMatchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: 'ln -sF '
+- it: restores directory access and restricts chmod to explicit credential files
+  template: templates/service.yaml
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - matchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: '(?s)chmod 0700 "\$certdir".*readlink "\$certdir/certs".*unlink "\$certdir/certs"'
+  - matchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: 'chmod 0600 -- "\$path"'
+  - notMatchRegex:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
+      pattern: 'chmod 0?600 .*/\*'

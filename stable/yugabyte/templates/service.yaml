@@ -375,6 +375,9 @@ spec:
             - "-c"
             - |
               {{ $serverFqdn := include "yugabyte.server_fqdn" $serviceValues }}
+              set -eu
+              umask 077
+              [[ ! -L /mnt/disk0/certs ]] || exit 1
               mkdir -p /mnt/disk0/certs;
               # On upgrade from a root-run universe, /mnt/disk0/certs and its
               # contents are owned by UID 0, so
@@ -387,16 +390,35 @@ spec:
                 cp -R /mnt/disk0/certs_ownfix/. /mnt/disk0/certs/;
                 rm -rf /mnt/disk0/certs_ownfix;
               fi
-              chmod u+x /mnt/disk0/certs;
-              echo "Creating ephemeral /opt/certs/yugabyte/ as symlink to persisted /mnt/disk0/certs/"
-              ln -sF /mnt/disk0/certs /opt/certs/yugabyte
+              # Both volumes may already exist when kubelet repeats init.
+              certdir=/mnt/disk0/certs
+              dest=/opt/certs/yugabyte
+              chmod 0700 "$certdir"
+              # Repair only the exact link created by the old ln invocation.
+              if [[ -L "$certdir/certs" && "$(readlink "$certdir/certs")" == "$certdir" ]]; then
+                unlink "$certdir/certs"
+              fi
+              if [[ -L "$dest" ]]; then
+                [[ "$(readlink "$dest")" == "$certdir" ]] || { echo "Unexpected certificate link" >&2; exit 1; }
+              elif [[ -e "$dest" ]]; then
+                echo "Unexpected certificate path" >&2
+                exit 1
+              else
+                ln -sT -- "$certdir" "$dest"
+              fi
+              for path in "$certdir"/ca.crt "$certdir"/node.{{$serverFqdn}}.{crt,key}; do
+                if [[ -L "$path" || ( -e "$path" && ! -f "$path" ) ]]; then
+                  echo "Unexpected certificate file type" >&2
+                  exit 1
+                fi
+              done
               # Copy the root CA certificate to the persistent volume
               cp /home/yugabyte/cert-manager/ca.crt /mnt/disk0/certs/ca.crt;
 
               if [[ -s /home/yugabyte/cert-manager/tls.crt ]]; then
                 echo "Verifying TLS certificate..."
                 echo "Running: openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /home/yugabyte/cert-manager/tls.crt /home/yugabyte/cert-manager/tls.crt"
-                openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /home/yugabyte/cert-manager/tls.crt /home/yugabyte/cert-manager/tls.crt; verifyResult=$?;
+                openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /home/yugabyte/cert-manager/tls.crt /home/yugabyte/cert-manager/tls.crt && verifyResult=0 || verifyResult=$?
                 if [[ $verifyResult -eq 0 ]]; then
                   echo "TLS certificate is signed by the CA. Copying to persistent volume.";
                   cp /home/yugabyte/cert-manager/tls.crt /mnt/disk0/certs/node.{{$serverFqdn}}.crt;
@@ -406,7 +428,7 @@ spec:
                   if [[ -f /mnt/disk0/certs/node.{{$serverFqdn}}.crt ]]; then
                     echo "Validating existing certificates.";
                     echo "Running: openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /mnt/disk0/certs/node.{{$serverFqdn}}.crt /mnt/disk0/certs/node.{{$serverFqdn}}.crt"
-                    openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /mnt/disk0/certs/node.{{$serverFqdn}}.crt /mnt/disk0/certs/node.{{$serverFqdn}}.crt; verifyResult=$?;
+                    openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /mnt/disk0/certs/node.{{$serverFqdn}}.crt /mnt/disk0/certs/node.{{$serverFqdn}}.crt && verifyResult=0 || verifyResult=$?
                     if [[ $verifyResult -eq 0 ]]; then
                       echo "Existing certificates are valid. Using them.";
                     else
@@ -421,9 +443,11 @@ spec:
               else
                 echo "Using existing server certificate."
               fi
-              # Always normalize cert permissions here;
-              # existing-cert path can otherwise retain group-writable (660) modes in non-root universes.
-              chmod 600 /mnt/disk0/certs/*;
+              # Only regular certificate files get file permissions. Do not follow links.
+              for path in "$certdir"/ca.crt "$certdir"/node.{{$serverFqdn}}.{crt,key}; do
+                [[ ! -L "$path" && -f "$path" && -s "$path" ]] || { echo "Missing certificate file" >&2; exit 1; }
+                chmod 0600 -- "$path"
+              done
 
           volumeMounts:
             {{- if not $storageEphemeral }}
