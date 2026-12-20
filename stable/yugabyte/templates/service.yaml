@@ -390,9 +390,12 @@ spec:
                 cp -R /mnt/disk0/certs_ownfix/. /mnt/disk0/certs/;
                 rm -rf /mnt/disk0/certs_ownfix;
               fi
-              # Both volumes may already exist when kubelet repeats init.
+              # A retry may see both the Pod's emptyDir and the data volume.
+              # Plain ln follows a directory symlink and creates certs/certs.
+              # A wildcard chmod then follows that link and strips directory search access.
               certdir=/mnt/disk0/certs
               dest=/opt/certs/yugabyte
+              # Restore search access before inspecting entries on a previously damaged disk.
               chmod 0700 "$certdir"
               # Repair only the exact link created by the old ln invocation.
               if [[ -L "$certdir/certs" && "$(readlink "$certdir/certs")" == "$certdir" ]]; then
@@ -404,8 +407,10 @@ spec:
                 echo "Unexpected certificate path" >&2
                 exit 1
               else
+                # -T treats dest as the link itself even if a directory appears here.
                 ln -sT -- "$certdir" "$dest"
               fi
+              # Reject symlinks (including dangling ones) before cp can follow them.
               for path in "$certdir"/ca.crt "$certdir"/node.{{$serverFqdn}}.{crt,key}; do
                 if [[ -L "$path" || ( -e "$path" && ! -f "$path" ) ]]; then
                   echo "Unexpected certificate file type" >&2
@@ -415,6 +420,8 @@ spec:
               # Copy the root CA certificate to the persistent volume
               cp /home/yugabyte/cert-manager/ca.crt /mnt/disk0/certs/ca.crt;
 
+              # An empty projected certificate requests reuse during rotation.
+              # Handle verify failure explicitly so set -e still allows the on-disk fallback.
               if [[ -s /home/yugabyte/cert-manager/tls.crt ]]; then
                 echo "Verifying TLS certificate..."
                 echo "Running: openssl verify -CAfile /mnt/disk0/certs/ca.crt -untrusted /home/yugabyte/cert-manager/tls.crt /home/yugabyte/cert-manager/tls.crt"

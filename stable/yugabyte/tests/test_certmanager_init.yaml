@@ -33,3 +33,56 @@ tests:
   - notMatchRegex:
       path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].command[2]
       pattern: 'chmod 0?600 .*/\*'
+- it: mounts a Pod-local link directory and a separate persistent disk
+  template: templates/service.yaml
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useClusterIssuer: true
+  documentSelector:
+    path: metadata.name
+    value: yb-master
+  asserts:
+  - equal:
+      path: spec.template.spec.volumes[?(@.name=="certs-dir")].emptyDir
+      value: {}
+  - contains:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].volumeMounts
+      content:
+        name: certs-dir
+        mountPath: /opt/certs
+  - contains:
+      path: spec.template.spec.initContainers[?(@.name=="certmanager-init")].volumeMounts
+      content:
+        name: datadir0
+        mountPath: /mnt/disk0
+- it: omits certmanager-init when TLS uses directly mounted certificates
+  template: templates/service.yaml
+  set:
+    tls.certManager.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - notContains:
+      path: spec.template.spec.initContainers
+      content:
+        name: certmanager-init
+      any: true
+  - notContains:
+      path: spec.template.spec.volumes
+      content:
+        name: certs-dir
+      any: true
+- it: omits certmanager-init when TLS is disabled even if the issuer is configured
+  template: templates/service.yaml
+  set:
+    tls.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: yb-master
+  asserts:
+  - notContains:
+      path: spec.template.spec.initContainers
+      content:
+        name: certmanager-init
+      any: true
