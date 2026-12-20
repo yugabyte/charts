@@ -1,0 +1,38 @@
+suite: cert-manager issuer group
+templates:
+- templates/certificates.yaml
+set:
+  tls.enabled: true
+  tls.certManager.enabled: true
+tests:
+- it: sets a non-null group on node certificates for the built-in Issuer
+  documentSelector:
+    path: metadata.name
+    value: yb-master-yugabyte-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: cert-manager.io
+- it: sets a non-null group on the client certificate with a ClusterIssuer
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useClusterIssuer: true
+  documentSelector:
+    path: metadata.name
+    value: yugabyte-tls-client-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: cert-manager.io
+- it: preserves an external issuer group
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useCustomIssuer: true
+    tls.certManager.customIssuer.group: pki.example.org
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver-yugabyte-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: pki.example.org
