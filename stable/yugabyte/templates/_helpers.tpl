@@ -407,6 +407,22 @@ Compute the maximum number of unavailable pods based on the number of master rep
 {{- end -}}
 
 {{/*
+The Secret whose ca.crt verifies the tservers' client-facing certificate, for clients in the
+chart's Jobs. It matches the CA the tserver pods use: the root-ca Secret when cert-manager signs
+with an external CA given in tls.rootCA.cert, and otherwise the certificate Secret of the first
+tserver StatefulSet.
+*/}}
+{{- define "yugabyte.tls_client_ca_secret" -}}
+{{- if and .Values.tls.certManager.enabled (not .Values.tls.certManager.bootstrapSelfsigned) (not (empty .Values.tls.rootCA.cert)) -}}
+{{- printf "%s-root-ca" (include "yugabyte.fullname" .) -}}
+{{- else -}}
+{{- $stsIndex := mod (.Values.stsIndex.tserver.start | int) 10 | int -}}
+{{- $stsIndexSuffix := eq $stsIndex 0 | ternary "" (printf "-%d" $stsIndex) -}}
+{{- .Values.oldNamingStyle | ternary (printf "yb-tserver%s-yugabyte-tls-cert" $stsIndexSuffix) (printf "%s-yb-tserver%s-tls-cert" (include "yugabyte.fullname" .) $stsIndexSuffix) -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
 Set consistent issuer name.
 */}}
 {{- define "yugabyte.tls_cm_issuer" -}}
