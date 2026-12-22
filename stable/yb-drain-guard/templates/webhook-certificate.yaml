@@ -1,0 +1,28 @@
+{{- with .Values.webhook }}
+{{- if and .certManager.enabled (not .existingTlsSecret) }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $.Release.Name }}
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "drainGuard.labels" $ | nindent 4 }}
+spec:
+  secretName: {{ include "drainGuard.webhookTlsSecret" $ }}
+  {{- with .certManager.commonName }}
+  commonName: {{ . | quote }}
+  {{- end }}
+  dnsNames:
+    - {{ $.Release.Name }}.{{ $.Release.Namespace }}.svc
+  duration: {{ .certManager.duration }}
+  renewBefore: {{ .certManager.renewBefore }}
+  privateKey:
+    rotationPolicy: Always
+  usages:
+    - server auth
+  issuerRef:
+    name: {{ required "webhook.certManager.issuerRef.name is required when webhook.certManager.enabled is true" .certManager.issuerRef.name }}
+    kind: {{ .certManager.issuerRef.kind }}
+    group: {{ .certManager.issuerRef.group }}
+{{- end }}
+{{- end }}

@@ -1,25 +1,10 @@
-{{- if dig "enabled" false (.Values.drainGuard | default dict) }}
-{{- $dg := .Values.drainGuard }}
-{{- if .Values.tls.enabled }}
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ include "yugabyte.drainGuard.name" . }}-universe-ca
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "yugabyte.drainGuard.labels" . | nindent 4 }}
-type: Opaque
-data:
-  ca.crt: {{ .Values.tls.rootCA.cert }}
----
-{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ include "yugabyte.drainGuard.name" . }}
+  name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace }}
   labels:
-    {{- include "yugabyte.drainGuard.labels" . | nindent 4 }}
+    {{- include "drainGuard.labels" . | nindent 4 }}
 spec:
   replicas: 2
   {{- /* Evictions are refused while no pod is Ready, so the running pods stay until new ones work. */}}
@@ -29,40 +14,33 @@ spec:
       maxUnavailable: 0
   selector:
     matchLabels:
-      {{- include "yugabyte.drainGuard.selectorLabels" . | nindent 6 }}
+      {{- include "drainGuard.selectorLabels" . | nindent 6 }}
   template:
     metadata:
       labels:
-        {{- include "yugabyte.drainGuard.podLabels" . | nindent 8 }}
+        {{- include "drainGuard.selectorLabels" . | nindent 8 }}
+        yugabyte.io/universe-uuid: {{ .Values.universeId | quote }}
       annotations:
-        checksum/startup-credentials: {{ include "yugabyte.drainGuard.startupCredentials" . | sha256sum }}
+        checksum/startup-credentials: {{ include "drainGuard.startupCredentials" . | sha256sum }}
     spec:
-      serviceAccountName: {{ include "yugabyte.drainGuard.serviceAccountName" . }}
-      {{- with .Values.Image.pullSecretName }}
+      serviceAccountName: {{ include "drainGuard.serviceAccountName" . }}
+      {{- with .Values.image.pullSecretName }}
       imagePullSecrets:
         - name: {{ . }}
       {{- end }}
       {{- with .Values.priorityClassName }}
       priorityClassName: {{ . | quote }}
       {{- end }}
-      terminationGracePeriodSeconds: {{ $dg.terminationGracePeriodSeconds }}
-      {{- with .Values.podSecurityContext }}
-      {{- if and .enabled (not $.Values.ocpCompatibility.enabled) }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if .Values.podSecurityContext.enabled }}
       securityContext:
-        fsGroup: {{ .fsGroup }}
-        runAsUser: {{ .runAsUser }}
-        runAsGroup: {{ .runAsGroup | default .runAsUser }}
-        runAsNonRoot: {{ .runAsNonRoot }}
-        {{- with .additionalSettings }}
-        {{- toYaml . | nindent 8 }}
-        {{- end }}
+        {{- omit .Values.podSecurityContext "enabled" | toYaml | nindent 8 }}
       {{- end }}
-      {{- end }}
-      {{- with $dg.nodeSelector }}
+      {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with $dg.tolerations }}
+      {{- with .Values.tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -74,14 +52,14 @@ spec:
                 topologyKey: kubernetes.io/hostname
                 labelSelector:
                   matchLabels:
-                    {{- include "yugabyte.drainGuard.selectorLabels" . | nindent 20 }}
+                    {{- include "drainGuard.selectorLabels" . | nindent 20 }}
       initContainers:
         - name: copy-drain-guard
-          image: "{{ $dg.image.repository }}:{{ required "drainGuard.image.tag is required" $dg.image.tag }}"
-          imagePullPolicy: {{ .Values.Image.pullPolicy }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["cp", "/opt/drain-guard/bin/drain-guard", "/target/drain-guard"]
           resources:
-            {{- include "yugabyte.containerResources" $dg.resources | nindent 12 }}
+            {{- toYaml .Values.resources | nindent 12 }}
           securityContext: &securityContext
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -93,11 +71,11 @@ spec:
       containers:
         - name: drain-guard
           {{- /* The universe's own image, so that yb-admin matches its version. */}}
-          image: "{{ .Values.Image.repository }}:{{ .Values.Image.tag }}"
-          imagePullPolicy: {{ .Values.Image.pullPolicy }}
+          image: "{{ .Values.universeImage.repository }}:{{ required "universeImage.tag is required" .Values.universeImage.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
           command: ["/opt/drain-guard/bin/drain-guard"]
           args:
-            {{- include "yugabyte.drainGuard.args" . | nindent 12 }}
+            {{- include "drainGuard.args" . | nindent 12 }}
           ports:
             {{- /* A GKE private cluster's control plane reaches nodes only on 443 and 10250. */}}
             - name: https
@@ -120,7 +98,7 @@ spec:
               exec:
                 command: ["sleep", "5"]
           resources:
-            {{- include "yugabyte.containerResources" $dg.resources | nindent 12 }}
+            {{- toYaml .Values.resources | nindent 12 }}
           securityContext: *securityContext
           volumeMounts:
             - name: bin
@@ -129,12 +107,12 @@ spec:
             - name: webhook-tls
               mountPath: /opt/drain-guard/webhook-tls
               readOnly: true
-            {{- if .Values.tls.enabled }}
+            {{- if .Values.dbTls.caCert }}
             - name: universe-ca
               mountPath: /opt/drain-guard/universe-ca
               readOnly: true
             {{- end }}
-            {{- if eq $dg.db.auth "cert" }}
+            {{- if eq .Values.db.auth "cert" }}
             - name: db-client
               mountPath: /opt/drain-guard/db-client
               readOnly: true
@@ -152,22 +130,21 @@ spec:
           emptyDir: {}
         - name: webhook-tls
           secret:
-            secretName: {{ include "yugabyte.drainGuard.webhookTlsSecret" . }}
-        {{- if .Values.tls.enabled }}
+            secretName: {{ include "drainGuard.webhookTlsSecret" . }}
+        {{- if .Values.dbTls.caCert }}
         - name: universe-ca
           secret:
-            secretName: {{ include "yugabyte.drainGuard.name" . }}-universe-ca
+            secretName: {{ .Release.Name }}-universe-ca
         {{- end }}
-        {{- if eq $dg.db.auth "cert" }}
+        {{- if eq .Values.db.auth "cert" }}
         - name: db-client
           secret:
-            secretName: {{ required "drainGuard.db.clientCertSecretName is required when drainGuard.db.auth is cert" $dg.db.clientCertSecretName }}
+            secretName: {{ required "db.clientCertSecretName is required when db.auth is cert" .Values.db.clientCertSecretName }}
         {{- else }}
         - name: db-password
           secret:
-            secretName: {{ required (printf "drainGuard.db.passwordSecret.name is required when drainGuard.db.auth is %s" $dg.db.auth) $dg.db.passwordSecret.name }}
+            secretName: {{ required (printf "db.passwordSecret.name is required when db.auth is %s" .Values.db.auth) .Values.db.passwordSecret.name }}
             items:
-              - key: {{ $dg.db.passwordSecret.key }}
+              - key: {{ .Values.db.passwordSecret.key }}
                 path: password
         {{- end }}
-{{- end }}

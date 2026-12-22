@@ -1,0 +1,15 @@
+{{- if .Values.webhook.enabled -}}
+The drain-guard webhook is registered. Evictions of the universe's master and tserver pods in
+namespace {{ .Release.Namespace }} are refused while losing one would be unsafe, or while no drain-guard pod is Ready.
+
+Before uninstalling this release or deleting the namespace, upgrade with webhook.enabled=false.
+
+If evictions are blocked because the pods cannot start:
+
+  kubectl delete validatingwebhookconfiguration {{ .Release.Namespace }}-{{ .Release.Name }}
+{{- else -}}
+The drain-guard webhook is not registered by this release, so evictions are not checked unless an
+administrator registered it.
+
+Once the pods are Ready, upgrade with webhook.enabled=true.
+{{- end }}

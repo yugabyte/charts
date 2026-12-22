@@ -21,4 +21,6 @@ jobs:
       uses: actions/checkout@v2
     - name: "Run tests"
       run: cd stable/yugabyte && pwd && helm unittest -f "tests/test_*.yaml" .
+    - name: "Run yb-drain-guard tests"
+      run: helm unittest -f "tests/test_*.yaml" stable/yb-drain-guard
     
