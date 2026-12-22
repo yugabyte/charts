@@ -1138,3 +1138,101 @@ otelCollector:
   # for example: for IAM authentication in GKE.
   # nodeSelector:
   #   iam.gke.io/gke-metadata-server-enabled: "true"
+
+## drain-guard: an admission webhook that refuses evictions of this release's master and tserver pods
+## while losing one would be unsafe. YugabyteDB Anywhere sets these values, the same in every release
+## of a universe except where noted. To turn it on:
+## 1. Create the yb_drain_guard database, the drain_guard role, the Secret with its password, and the
+##    ysql_hba_conf_csv rule that db.auth needs. Without the rule, every eviction is refused. See
+##    https://github.com/yugabyte/yugabyte-db/blob/master/managed/drain-guard/migrations/README.md
+## 2. Upgrade with enabled=true, and wait until the drain-guard pods are Ready.
+## 3. Upgrade with webhook.enabled=true. The webhook fails closed: while it is registered and no
+##    drain-guard pod is Ready, evictions of this release's pods fail, and before Kubernetes 1.28 so
+##    does every other eviction in the namespace.
+## An upgrade that leaves these values out turns drain-guard off. Before that, or before going back to
+## a chart without drain-guard, remove a webhook that an administrator registered: evictions fail
+## while its Service is gone.
+## If evictions are blocked because the pods cannot start:
+## kubectl delete validatingwebhookconfiguration <namespace>-<fullname>-drain-guard
+drainGuard:
+  enabled: false
+  image:
+    ## Must include cp: an init container copies the binary out of it.
+    repository: quay.io/yugabyte/drain-guard
+    ## (required) The YugabyteDB Anywhere version, not this chart's.
+    tag: ""
+  ## (required) Universe UUID
+  universeId: ""
+  ## (required) Name of this Kubernetes cluster, recorded with each lock
+  cluster: ""
+  ## (required) How many of the universe's servers, across all releases, must stay up
+  masterMinAvailable: 0
+  tserverMinAvailable: 0
+  ## Master and tserver pods of this universe in this namespace. Defaults to this release's; widen it
+  ## when the universe has several releases in one namespace, so that each sees the others' pods.
+  guardedPodNameRegex: ""
+  ## Defaults to the master addresses with the yb-masters http-ui port. Use https://host:port when the
+  ## master web server uses TLS.
+  masterHttpAddresses: ""
+  ## The zone's KUBE_POD_ADDRESS_TEMPLATE, if set
+  podAddressTemplate: ""
+  db:
+    ## local: password login through a tserver pod's local socket, using pods/exec
+    ## password: password login over hosts
+    ## cert: client certificate login over hosts
+    auth: local
+    ## Socket file in a tserver pod. Defaults to the one for the port YSQL binds to.
+    localSocket: ""
+    ## Comma-separated YSQL host:port list (required for password and cert)
+    hosts: ""
+    ## For password and cert with client-to-node TLS. Unset uses verify-full.
+    sslMode: ""
+    passwordSecret:
+      ## (required for local and password)
+      name: ""
+      key: password
+    ## Secret with tls.crt and tls.key, CN drain_guard (required for cert)
+    clientCertSecretName: ""
+  ## drain-guard tunables, by flag name. Unset ones use drain-guard's defaults. Only these are accepted:
+  ## lock-ttl, validation-wait, request-deadline, check-timeout, eviction-settle-timeout,
+  ## uptime-report-lag, follower-lag-bound, heartbeat-timeout, db-name, db-user
+  config: {}
+  webhook:
+    ## Registers the webhook. Leave it off for a cluster administrator to register it instead.
+    enabled: false
+    ## matchConditions need Kubernetes 1.28. Unset detects the cluster's version.
+    useMatchConditions: ""
+    ## The webhook's certificate comes from existingTlsSecret, else cert-manager, else the chart
+    ## generates one.
+    ## Secret with tls.crt and tls.key, valid for <fullname>-drain-guard.<namespace>.svc. Needs caBundle.
+    existingTlsSecret: ""
+    ## Base64-encoded PEM CA of the webhook's certificate. With cert-manager, needed only when its
+    ## cainjector is not running.
+    caBundle: ""
+    certManager:
+      enabled: false
+      issuerRef:
+        name: ""
+        kind: Issuer
+        group: cert-manager.io
+      duration: 2160h
+      renewBefore: 360h
+  serviceAccount:
+    create: true
+    ## Defaults to <fullname>-drain-guard.
+    name: ""
+  rbac:
+    ## Set to false when the service account already has the permissions in drain-guard/rbac.yaml.
+    create: true
+  ## Used for the drain-guard container and its init container. The memory limit follows the request.
+  ## The CPU limit keeps yb-admin from being throttled; raise it with a CPU request above it.
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: "1"
+  ## Keep above config.check-timeout plus 10s, so that running checks can record their results.
+  terminationGracePeriodSeconds: 60
+  nodeSelector: {}
+  tolerations: []
