@@ -124,7 +124,7 @@ cat platform-drain-guard-webhook.yaml \
 ```
 
 Turn drain-guard off in every universe before you delete any of these.
-The platform software can no longer upgrade or delete a universe that
-still has it, and a webhook that is left behind blocks evictions. Before
+The platform software can no longer upgrade or remove drain-guard where
+it still runs, and a webhook that is left behind blocks evictions. Before
 turning drain-guard off, remove any webhook that an administrator
 registered, since that does not remove it.

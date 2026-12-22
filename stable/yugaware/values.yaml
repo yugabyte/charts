@@ -412,8 +412,8 @@ rbac:
   # Set to true to enable namespaced RBAC instead of global
   namespaced: false
   # Permissions for drain-guard, which protects universes during node drains. Turn drain-guard off in
-  # every universe before you take these away: YBA can no longer upgrade or delete a universe that
-  # still has it, and a webhook that is left behind blocks evictions. Before turning drain-guard off,
+  # every universe before you take these away: YBA can no longer upgrade or remove it where it
+  # still runs, and a webhook that is left behind blocks evictions. Before turning drain-guard off,
   # remove any webhook that an administrator registered.
   drainGuard:
     # Lets YBA run the drain-guard pods. It can then change or delete any Role and RoleBinding, and

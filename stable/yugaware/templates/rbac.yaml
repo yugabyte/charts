@@ -154,7 +154,7 @@ rules:
 {{- $drainGuard := .Values.rbac.drainGuard | default dict }}
 {{- $registerWebhook := and $drainGuard.enabled $drainGuard.registerWebhook }}
 {{- if $drainGuard.enabled }}
-# Set of permissions required to run drain-guard, which is part of the yugabyte chart
+# Set of permissions required to install, upgrade, delete the yb-drain-guard chart
 - apiGroups:
   - "apps"
   resources:
