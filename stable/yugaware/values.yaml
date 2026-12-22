@@ -411,6 +411,20 @@ rbac:
   create: true
   # Set to true to enable namespaced RBAC instead of global
   namespaced: false
+  # Permissions for drain-guard, which protects universes during node drains. Turn drain-guard off in
+  # every universe before you take these away: YBA can no longer upgrade or delete a universe that
+  # still has it, and a webhook that is left behind blocks evictions. Before turning drain-guard off,
+  # remove any webhook that an administrator registered.
+  drainGuard:
+    # Lets YBA run the drain-guard pods. It can then change or delete any Role and RoleBinding, and
+    # give any permission it holds to anyone, in its namespace, or in the whole cluster unless
+    # namespaced is true.
+    enabled: false
+    # Also lets YBA register drain-guard's webhook. Otherwise a cluster administrator has to do that.
+    # Webhooks exist only at cluster scope, and Kubernetes cannot limit this to drain-guard's own.
+    # YBA can then change or delete any ValidatingWebhookConfiguration, or create one that receives
+    # or blocks every write in the cluster, including Secrets.
+    registerWebhook: false
 
 ## In order to deploy on OpenShift Container Platform, set this to
 ## true.

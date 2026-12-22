@@ -86,3 +86,45 @@ cat platform-namespaced-admin.yaml \
   | sed "s/namespace: <SA_NAMESPACE>/namespace: [yb-platform]"/g \
   | kubectl apply -n [yb-db-trial] -f -
 ```
+
+### e. drain-guard (optional)
+Lets the platform software run drain-guard, which protects universes
+during node drains. The admin manifest (b) already covers all of this.
+
+First, apply `platform-global-drain-guard.yaml` in addition to (a), or
+`platform-namespaced-drain-guard.yaml` in addition to (c) in each target
+namespace. The admin manifest (d) already covers this part. It lets the
+platform software change or delete any Role and RoleBinding, and give
+any permission it holds to anyone, in the cluster or in the target
+namespace.
+
+```console
+cat platform-global-drain-guard.yaml \
+  | sed "s/namespace: <SA_NAMESPACE>/namespace: [yb-platform]"/g \
+  | kubectl apply -f -
+```
+
+```console
+cat platform-namespaced-drain-guard.yaml \
+  | sed "s/namespace: <SA_NAMESPACE>/namespace: [yb-platform]"/g \
+  | kubectl apply -n [yb-db-trial] -f -
+```
+
+Then either apply `platform-drain-guard-webhook.yaml`, or have a cluster
+administrator register drain-guard's webhook. Webhooks exist only at
+cluster scope, and Kubernetes cannot limit this permission to
+drain-guard's own. With it, the platform software can change or delete
+any ValidatingWebhookConfiguration, or create one that receives or
+blocks every write in the cluster, including Secrets.
+
+```console
+cat platform-drain-guard-webhook.yaml \
+  | sed "s/namespace: <SA_NAMESPACE>/namespace: [yb-platform]"/g \
+  | kubectl apply -f -
+```
+
+Turn drain-guard off in every universe before you delete any of these.
+The platform software can no longer upgrade or delete a universe that
+still has it, and a webhook that is left behind blocks evictions. Before
+turning drain-guard off, remove any webhook that an administrator
+registered, since that does not remove it.
