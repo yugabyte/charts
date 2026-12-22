@@ -15,6 +15,15 @@
 {{- if $.Values.disableYsql }}
   {{- fail "\n\ndrainGuard keeps its lock in YSQL, so it cannot be used with disableYsql.\n" }}
 {{- end }}
+{{- if and $.Values.isMultiAz (not $.Values.oldNamingStyle) (not .guardedPodNameRegex) }}
+  {{- fail "\n\ndrainGuard.guardedPodNameRegex is required with isMultiAz. It must match the universe's master and tserver pods in every release in this namespace, so that each drain-guard sees the others' pods.\n" }}
+{{- end }}
+{{- if and (or $.Values.multicluster.createServiceExports $.Values.multicluster.createServicePerPod) (not .podAddressTemplate) }}
+  {{- fail "\n\ndrainGuard.podAddressTemplate is required with multicluster.createServiceExports or multicluster.createServicePerPod.\n" }}
+{{- end }}
+{{- if eq (dig "node_to_node_encryption_use_client_certificates" "" $.Values.gflags.master | toString) "true" }}
+  {{- fail "\n\ndrainGuard cannot be used with node_to_node_encryption_use_client_certificates: its yb-admin has no client certificate.\n" }}
+{{- end }}
 {{- with $.Values.tls }}
 {{- if and (eq $.Values.drainGuard.db.auth "cert") (not (and .enabled .clientToServer)) }}
   {{- fail "\n\ndrainGuard.db.auth=cert needs tls.enabled and tls.clientToServer.\n" }}

@@ -92,6 +92,9 @@ metadata:
     {{- include "yugabyte.drainGuard.labels" $ | nindent 4 }}
 spec:
   secretName: {{ include "yugabyte.drainGuard.webhookTlsSecret" $ }}
+  {{- if $.Values.tls.certManager.certificates.commonNameRequired }}
+  commonName: {{ include "yugabyte.commonNameWithSuffix" (dict "commonName" (include "yugabyte.drainGuard.name" $) "root" $) | quote }}
+  {{- end }}
   dnsNames:
     - {{ include "yugabyte.drainGuard.name" $ }}.{{ $.Release.Namespace }}.svc
   duration: {{ .certManager.duration }}

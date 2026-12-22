@@ -1149,6 +1149,8 @@ otelCollector:
 ## 3. Upgrade with webhook.enabled=true. The webhook fails closed: while it is registered and no
 ##    drain-guard pod is Ready, evictions of this release's pods fail, and before Kubernetes 1.28 so
 ##    does every other eviction in the namespace.
+## To turn it off, upgrade with webhook.enabled=false, check that the webhook is gone, then upgrade
+## with enabled=false. Helm removes the webhook last and ignores an error in doing so.
 ## An upgrade that leaves these values out turns drain-guard off. Before that, or before going back to
 ## a chart without drain-guard, remove a webhook that an administrator registered: evictions fail
 ## while its Service is gone.
@@ -1168,13 +1170,14 @@ drainGuard:
   ## (required) How many of the universe's servers, across all releases, must stay up
   masterMinAvailable: 0
   tserverMinAvailable: 0
-  ## Master and tserver pods of this universe in this namespace. Defaults to this release's; widen it
-  ## when the universe has several releases in one namespace, so that each sees the others' pods.
+  ## Master and tserver pods of this universe in this namespace, in all its releases, so that each
+  ## drain-guard sees the others' pods. (required with isMultiAz) Defaults to this release's.
   guardedPodNameRegex: ""
   ## Defaults to the master addresses with the yb-masters http-ui port. Use https://host:port when the
   ## master web server uses TLS.
   masterHttpAddresses: ""
-  ## The zone's KUBE_POD_ADDRESS_TEMPLATE, if set
+  ## The zone's KUBE_POD_ADDRESS_TEMPLATE, if set (required with multicluster.createServiceExports or
+  ## multicluster.createServicePerPod)
   podAddressTemplate: ""
   db:
     ## local: password login through a tserver pod's local socket, using pods/exec

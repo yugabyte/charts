@@ -437,6 +437,17 @@ tests:
       path: spec.secretName
       value: ybu1-a-drain-guard-cm-tls
 
+- it: the certificate has a common name when the universe's certificates need one
+  set:
+    tls.certManager.certificates.commonNameRequired: true
+    drainGuard.webhook.certManager.enabled: true
+    drainGuard.webhook.certManager.issuerRef.name: issuer
+  asserts:
+  - documentSelector: *certificate
+    equal:
+      path: spec.commonName
+      value: ybu1-a-drain-guard
+
 - it: an existing certificate wins over cert-manager
   set:
     drainGuard.webhook.existingTlsSecret: mine
@@ -566,6 +577,42 @@ tests:
   asserts:
   - failedTemplate:
       errorPattern: drainGuard.config must not set "lock_ttl"
+
+- it: requires a filter that covers the other zones' pods
+  set:
+    isMultiAz: true
+    oldNamingStyle: false
+  asserts:
+  - failedTemplate:
+      errorPattern: drainGuard.guardedPodNameRegex is required with isMultiAz
+
+- it: needs no filter when each zone has its own namespace
+  set:
+    isMultiAz: true
+    oldNamingStyle: true
+  asserts:
+  - notFailedTemplate: {}
+
+- it: requires an address template with a service per pod
+  set:
+    multicluster.createServicePerPod: true
+  asserts:
+  - failedTemplate:
+      errorPattern: drainGuard.podAddressTemplate is required
+
+- it: requires an address template with exported services
+  set:
+    multicluster.createServiceExports: true
+  asserts:
+  - failedTemplate:
+      errorPattern: drainGuard.podAddressTemplate is required
+
+- it: refuses client certificates between nodes
+  set:
+    gflags.master.node_to_node_encryption_use_client_certificates: "true"
+  asserts:
+  - failedTemplate:
+      errorPattern: drainGuard cannot be used with node_to_node_encryption_use_client_certificates
 
 - it: requires YSQL
   set:
