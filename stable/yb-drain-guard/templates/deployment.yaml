@@ -76,6 +76,10 @@ spec:
           command: ["/opt/drain-guard/bin/drain-guard"]
           args:
             {{- include "drainGuard.args" . | nindent 12 }}
+          env:
+            {{- /* The binary is a FIPS build, which would otherwise default to on. */}}
+            - name: GODEBUG
+              value: fips140={{ ternary "on" "off" .Values.fips.enabled }}
           ports:
             {{- /* A GKE private cluster's control plane reaches nodes only on 443 and 10250. */}}
             - name: https

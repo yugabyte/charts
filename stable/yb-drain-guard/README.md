@@ -18,6 +18,7 @@ This chart is meant to be installed by YugabyteDB Anywhere, not by hand.
 - **Check what the chart cannot see.** drain-guard does not work with a universe that has YSQL disabled
   or that sets `node_to_node_encryption_use_client_certificates`. If pods register under multi-cluster
   names, `podAddressTemplate` is required.
+- **Set `fips.enabled`** when YugabyteDB Anywhere runs in FIPS mode.
 - **Install** with the webhook off, which is the default, and `--wait`. Then upgrade with
   `webhook.enabled=true`.
 - **On every later upgrade**, keep passing `webhook.enabled=true`. Without it, the webhook is removed

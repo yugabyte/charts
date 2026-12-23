@@ -18,6 +18,11 @@ universeImage:
   ## (required)
   tag: ""
 
+fips:
+  ## Runs drain-guard in FIPS mode. TLS then rejects certificates with an RSA key below 2048 bits,
+  ## which YugabyteDB Anywhere accepts when it is not in FIPS mode itself.
+  enabled: false
+
 ## Universe UUID (required)
 universeId: ""
 ## Name of this Kubernetes cluster, e.g. aws-london (required)

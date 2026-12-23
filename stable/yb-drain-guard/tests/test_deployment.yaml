@@ -145,6 +145,24 @@ tests:
   - notExists:
       path: spec.template.spec.securityContext
 
+- it: runs outside FIPS mode by default
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].env
+      value:
+      - name: GODEBUG
+        value: fips140=off
+- it: turns FIPS mode on
+  template: templates/deployment.yaml
+  set:
+    fips.enabled: true
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].env
+      value:
+      - name: GODEBUG
+        value: fips140=on
 - it: sets the priority class
   set:
     priorityClassName: high
