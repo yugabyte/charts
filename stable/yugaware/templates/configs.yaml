@@ -114,6 +114,10 @@ data:
       swamper.targetPath = /opt/yugabyte/prometheus/targets
       swamper.rulesPath = /opt/yugabyte/prometheus/rules
 {{- end }}
+{{- if (.Values.otelCollector | default dict).enabled }}
+      # Where YBA writes the configuration of the otel-collector container in this pod.
+      yba_otel_collector.config_dir = /opt/yugabyte/otel-collector
+{{- end }}
       storage.path = /opt/yugabyte/yugaware/data
       docker.network = bridge
       seedData = false

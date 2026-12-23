@@ -534,6 +534,20 @@ prometheus:
   ## remote-write endpoint - set this to false if you do not want that.
   enableRemoteWriteReceiver: true
 
+## OpenTelemetry collector that runs as the otel-collector container of the yugaware pod, from
+## the yugaware image. It exports YBA-side metrics: YBA's own ybp_* metrics and the Kubernetes
+## node series YBA's Prometheus scrapes. YBA writes its whole configuration into the
+## otel_collector directory of the yugaware volume, so there is nothing to configure here; the
+## collector stays idle until YBA writes one. It needs no Service or port.
+otelCollector:
+  enabled: true
+  ## Each CPU or memory request without a limit gets a limit equal to it, as for the init
+  ## containers below; set limits to choose them yourself.
+  resources:
+    requests:
+      cpu: "0.25"
+      memory: 512Mi
+
 # Arbitrary key=value config entries for application.docker.conf
 additionalAppConf:
   stringConf: {}

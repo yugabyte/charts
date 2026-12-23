@@ -98,6 +98,11 @@ spec:
         {{- end }}
         - name: yugaware-ui
           emptyDir: {}
+        {{- if (.Values.otelCollector | default dict).enabled }}
+        # The otel-collector container unpacks the collector build here on every start.
+        - name: otel-collector-bin
+          emptyDir: {}
+        {{- end }}
         - name: yugaware-config
           projected:
             sources:
@@ -786,6 +791,12 @@ spec:
             mountPath: /prometheus_data
             subPath: prometheus_data
           {{- end }}
+          {{- if (.Values.otelCollector | default dict).enabled }}
+          # YBA writes the otel-collector container's configuration here.
+          - name: yugaware-storage
+            mountPath: /opt/yugabyte/otel-collector
+            subPath: otel_collector
+          {{- end }}
         {{- if .Values.tls.enabled }}
           - name: yugaware-keystore
             mountPath: /opt/keystore
@@ -809,6 +820,45 @@ spec:
           {{- include "yugaware.isExtraVolumesMappingExists" .Values.yugaware -}}
           {{- .Values.yugaware.extraVolumeMounts | toYaml | nindent 10 -}}
         {{- end -}}
+        {{- if (.Values.otelCollector | default dict).enabled }}
+        # The OpenTelemetry collector that runs next to YBA. YBA writes its config.yml, target
+        # files and secrets into the shared otel_collector directory; the wrapper script in the
+        # yugaware image unpacks the collector build from /opt/third-party, starts it once
+        # config.yml exists, reloads it when the file changes and restarts it if it exits.
+        - name: otel-collector
+          image: {{ include "full_yugaware_image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- /* Same user as the yugaware container: YBA writes the secrets with mode 600. */}}
+          {{- if .Values.containerSecurityContext.enabled }}
+          {{- include "getSecurityContext" . | nindent 10 }}
+          {{- else if eq (include "yugaware.runAsRoot" .) "true" }}
+          securityContext:
+            runAsUser: 0
+          {{- end }}
+          {{- with include "yugaware.containerResources" (.Values.otelCollector.resources) }}
+          resources: {{- . | nindent 12 }}
+          {{- end }}
+          {{- /* A yugaware image from before the collector has no wrapper. The container then
+          waits rather than crash-looping, which would keep the yugaware pod from being ready. */}}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              wrapper=/opt/yugabyte/devops/bin/run_otel_collector.sh
+              if [ ! -x "$wrapper" ]; then
+                echo "$wrapper is not in this yugaware image; not running the collector"
+                trap 'exit 0' TERM INT
+                while true; do sleep 3600 & wait $!; done
+              fi
+              exec "$wrapper" --config-dir /opt/yugabyte/otel-collector \
+                --package-dir /opt/third-party --work-dir /otel-collector-bin
+          volumeMounts:
+          - name: yugaware-storage
+            mountPath: /opt/yugabyte/otel-collector
+            subPath: otel_collector
+          - name: otel-collector-bin
+            mountPath: /otel-collector-bin
+        {{- end }}
 {{ if .Values.sidecars }}
 {{ toYaml .Values.sidecars | indent 8 }}
 {{ end }}
