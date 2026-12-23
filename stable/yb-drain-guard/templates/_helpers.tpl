@@ -33,9 +33,10 @@ that cert-manager created.
 {{- end -}}
 
 {{/*
-Changes with the CA and the database password, which drain-guard reads only at startup. Its hash is
-public in the pod annotations, so the password is represented by its Secret's version, which is
-empty under helm template because that cannot read the cluster.
+Changes with the CA and the database password, which drain-guard reads only at startup, so that the
+next upgrade restarts the pods. Its hash is public in the pod annotations, so the password is
+represented by its Secret's version, which is empty under helm template because that cannot read the
+cluster.
 */}}
 {{- define "drainGuard.startupCredentials" -}}
 {{- with .Values.dbTls.caCert }}

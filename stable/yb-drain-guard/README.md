@@ -24,7 +24,8 @@ This chart is meant to be installed by YugabyteDB Anywhere, not by hand.
   and evictions are no longer checked.
 - **Upgrade this release when the universe changes**: its version, masters, zones in this namespace,
   number of servers, YSQL port (connection pooling moves it), CA or TLS settings. Nothing else updates
-  the values that describe the universe.
+  the values that describe the universe. Upgrade it too after changing the password in
+  `db.passwordSecret`, which drain-guard reads only at startup.
 - **Before uninstalling or deleting the namespace**, upgrade with `webhook.enabled=false`. Uninstalling
   deletes the pods first. The webhook is registered cluster-wide, so it outlives the namespace.
 
