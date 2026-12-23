@@ -537,10 +537,14 @@ prometheus:
 ## OpenTelemetry collector that runs as the otel-collector container of the yugaware pod, from
 ## the yugaware image. It exports YBA-side metrics: YBA's own ybp_* metrics and the Kubernetes
 ## node series YBA's Prometheus scrapes. YBA writes its whole configuration into the
-## otel_collector directory of the yugaware volume, so there is nothing to configure here; the
-## collector stays idle until YBA writes one. It needs no Service or port.
+## otel_collector directory of the yugaware volume; the collector stays idle until YBA writes one.
+## It needs no Service.
 otelCollector:
   enabled: true
+  ## Port the collector serves its own metrics on, over plain HTTP on 127.0.0.1 only. The
+  ## Prometheus in this pod scrapes it to alert when the collector should run but doesn't.
+  ## Nothing outside the pod reaches it, so it needs no TLS or auth.
+  metricsPort: 8890
   ## Each CPU or memory request without a limit gets a limit equal to it, as for the init
   ## containers below; set limits to choose them yourself.
   resources:

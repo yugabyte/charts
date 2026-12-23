@@ -68,6 +68,33 @@ tests:
   - matchRegex:
       path: data["application.docker.conf"]
       pattern: 'yba_otel_collector\.config_dir = /opt/yugabyte/otel-collector'
+  - matchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector\.metrics_port = 8890'
+
+- it: lets YBA's Prometheus scrape the collector's own metrics
+  template: configs.yaml
+  set:
+    otelCollector.metricsPort: 8891
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-prometheus-config
+  asserts:
+  - matchRegex:
+      path: data["prometheus.yml"]
+      pattern: "- job_name: 'yba-otel-collector'\n +static_configs:\n +- targets: \\['127\\.0\\.0\\.1:8891'\\]"
+
+- it: has no collector scrape job when disabled
+  template: configs.yaml
+  set:
+    otelCollector.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-prometheus-config
+  asserts:
+  - notMatchRegex:
+      path: data["prometheus.yml"]
+      pattern: 'yba-otel-collector'
 
 - it: has equal requests and limits by default
   template: statefulset.yaml
