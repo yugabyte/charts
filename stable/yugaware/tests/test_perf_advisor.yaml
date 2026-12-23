@@ -143,6 +143,48 @@ tests:
       content:
         name: PROMETHEUS_MEMORY_REQUEST_BYTES
 
+- it: YBA gets the Perf Advisor collector's memory request for its precheck
+  template: statefulset.yaml
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].env
+      content:
+        name: PA_COLLECTOR_MEMORY_REQUEST
+        value: 512Mi
+
+- it: the collector's memory request follows its resources value
+  template: statefulset.yaml
+  set:
+    perf-advisor-chart.perfAdvisor.resources.requests.memory: 1Gi
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].env
+      content:
+        name: PA_COLLECTOR_MEMORY_REQUEST
+        value: 1Gi
+
+- it: no collector memory request when the collector has none
+  template: statefulset.yaml
+  set:
+    perf-advisor-chart.perfAdvisor.resources.requests: null
+  asserts:
+  - notContains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].env
+      any: true
+      content:
+        name: PA_COLLECTOR_MEMORY_REQUEST
+
+- it: no collector memory request without the bundled collector
+  template: statefulset.yaml
+  set:
+    perf-advisor-chart.yugaware.enabled: false
+  asserts:
+  - notContains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].env
+      any: true
+      content:
+        name: PA_COLLECTOR_MEMORY_REQUEST
+
 # --- validation ------------------------------------------------------------------------
 
 - it: defaults validate cleanly

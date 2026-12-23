@@ -675,6 +675,14 @@ spec:
                   containerName: prometheus
                   resource: requests.memory
           {{- end }}
+          {{- $paChart := (index .Values "perf-advisor-chart") | default dict }}
+          {{- if ($paChart.yugaware | default dict).enabled }}
+          {{- with ((($paChart.perfAdvisor | default dict).resources | default dict).requests | default dict).memory }}
+            # The collector runs in its own pod, out of the Downward API's reach.
+            - name: PA_COLLECTOR_MEMORY_REQUEST
+              value: {{ . | quote }}
+          {{- end }}
+          {{- end }}
           {{- if .Values.tls.enabled }}
             - name: YBA_KEYSTORE_PASSWORD
               valueFrom:
