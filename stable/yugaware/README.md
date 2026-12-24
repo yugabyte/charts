@@ -131,17 +131,3 @@ helm unittest -f "tests/test_*.yaml" stable/yugaware
 ```
 
 `curl -s https://releases.yugabyte.com/perf-advisor/index.yaml` lists the available versions.
-
-### Known issue - colliding template names
-
-Helm resolves all templates in one namespace, and both charts define the unprefixed helpers
-`allowedCorsOrigins` and `getOrCreateServerPem`. This chart's definitions win, so:
-
-* Perf Advisor renders `pa.security.cors.origin=["http://"]` instead of `http://localhost` -
-  this chart's helper emits a bracketed list and reads `.Values.tls.hostname`, which does not
-  exist in the sub-chart's values
-* `perf-advisor-chart.tls.enabled=true` fails to render outright, on
-  `$root.Values.tls.hostname: wrong type for value`
-
-The fix is upstream: prefix those helpers (and `getServicePort`) with `perf-advisor-chart.`,
-as the sub-chart already does for the rest of its templates.
