@@ -433,13 +433,15 @@ Set issuer kind.
 {{- end -}}
 
 {{/*
-Set issuer group.
+An empty unquoted group renders as YAML null. Use the built-in issuer group
+explicitly so server-side apply sees the same value as the defaulted Certificate.
+External issuers may belong to another API group.
 */}}
 {{- define "yugabyte.tls_issuer_group" -}}
   {{- if .Values.tls.certManager.useCustomIssuer -}}
     {{ .Values.tls.certManager.customIssuer.group | default "cert-manager.io"  }}
   {{- else -}}
-    {{ "" }}
+    {{ "cert-manager.io" }}
   {{- end -}}
 {{- end -}}
 
