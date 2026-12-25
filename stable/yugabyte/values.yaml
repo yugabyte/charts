@@ -987,13 +987,23 @@ preflight:
   ## SkipAll has higher priority. Only applied when tserver.shm.enabled is true.
   skipShm: false
 
-## Liveness Probe configuration for both master and tserver pods
+## Liveness Probe configuration for both master and tserver pods. The probe writes
+## and syncs a file on every data disk; a hung disk is detected within roughly
+## periodSeconds x failureThreshold (about 30s with these values).
 livenessProbe:
   enabled: true
   failureThreshold: 3
   periodSeconds: 10
   successThreshold: 1
-  timeoutSeconds: 1
+  ## Bounds one check. The disk check stops 400ms short of it to report its own
+  ## result, so values below 3 leave a slow volume little headroom.
+  timeoutSeconds: 3
+  ## Grace period for a restart caused by this probe, instead of the pod's
+  ## terminationGracePeriodSeconds (300). yb-master and yb-tserver exit on SIGTERM
+  ## unless started with --graceful_shutdown, whose shutdown can hang on a stuck
+  ## disk; set this in that case so the kill is not delayed by the full 300s.
+  ## Needs Kubernetes 1.25 or later.
+  # terminationGracePeriodSeconds: 10
 
 ## Custom livenessProbe that overrides the default one
 ## Example:
