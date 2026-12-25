@@ -1,0 +1,266 @@
+suite: YBA OpenTelemetry collector container
+# YBA writes the collector's configuration into the otel_collector directory of the yugaware
+# volume and tells itself where through yb.yba_otel_collector.config_dir; the otel-collector
+# container runs the collector from that directory. Both sides have to agree on the path, and
+# disabling the collector must take all of it away.
+templates:
+- statefulset.yaml
+- configs.yaml
+tests:
+- it: runs the collector from the yugaware image by default
+  template: statefulset.yaml
+  set:
+    image.repository: example.com/yugaware
+    image.tag: 1.2.3
+    image.pullPolicy: Always
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].image
+      value: example.com/yugaware:1.2.3
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].imagePullPolicy
+      value: Always
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].command[0]
+      value: /bin/sh
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].command[2]
+      pattern: 'wrapper=/opt/yugabyte/devops/bin/run_otel_collector.sh\n'
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].command[2]
+      pattern: 'exec "\$wrapper" --config-dir /opt/yugabyte/otel-collector \\\n +--package-dir /opt/third-party --work-dir /otel-collector-bin'
+  # An image from before the collector has no wrapper: the container waits instead.
+  - matchRegex:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].command[2]
+      pattern: 'if \[ ! -x "\$wrapper" \]; then'
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].volumeMounts
+      value:
+      - name: yugaware-storage
+        mountPath: /opt/yugabyte/otel-collector
+        subPath: otel_collector
+      - name: otel-collector-bin
+        mountPath: /otel-collector-bin
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].ports
+  - contains:
+      path: spec.template.spec.volumes
+      content:
+        name: otel-collector-bin
+        emptyDir: {}
+
+- it: shares the config directory with the yugaware container
+  template: statefulset.yaml
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].volumeMounts
+      content:
+        name: yugaware-storage
+        mountPath: /opt/yugabyte/otel-collector
+        subPath: otel_collector
+
+- it: points YBA at the config directory
+  template: configs.yaml
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-app-config
+  asserts:
+  - matchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector\.config_dir = /opt/yugabyte/otel-collector'
+  - matchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector\.metrics_port = 8890'
+
+- it: lets YBA's Prometheus scrape the collector's own metrics
+  template: configs.yaml
+  set:
+    otelCollector.metricsPort: 8891
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-prometheus-config
+  asserts:
+  - matchRegex:
+      path: data["prometheus.yml"]
+      pattern: "- job_name: 'yba-otel-collector'\n +static_configs:\n +- targets: \\['127\\.0\\.0\\.1:8891'\\]"
+
+- it: has no collector scrape job when disabled
+  template: configs.yaml
+  set:
+    otelCollector.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-prometheus-config
+  asserts:
+  - notMatchRegex:
+      path: data["prometheus.yml"]
+      pattern: 'yba-otel-collector'
+
+# Only the idle wrapper runs until YBA has something to send.
+- it: requests little and leaves room for the collector by default
+  template: statefulset.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
+      value:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: "0.25"
+          memory: 512Mi
+
+- it: keeps limits that are set
+  template: statefulset.yaml
+  set:
+    otelCollector.resources.limits.cpu: "1"
+    otelCollector.resources.limits.memory: 1Gi
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
+      value:
+        requests:
+          cpu: 50m
+          memory: 128Mi
+        limits:
+          cpu: "1"
+          memory: 1Gi
+
+- it: gives a request without a limit a limit equal to it
+  template: statefulset.yaml
+  set:
+    otelCollector.resources:
+      requests:
+        cpu: "0.5"
+        memory: 256Mi
+      limits: null
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
+      value:
+        requests:
+          cpu: "0.5"
+          memory: 256Mi
+        limits:
+          cpu: "0.5"
+          memory: 256Mi
+
+# otelcol-unified is a GOFIPS140 build, which defaults to FIPS mode.
+- it: turns FIPS mode off unless FIPS is enabled
+  template: statefulset.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].env
+      value:
+      - name: GODEBUG
+        value: fips140=off
+
+- it: leaves the collector in FIPS mode when FIPS is enabled
+  template: statefulset.yaml
+  set:
+    yugaware.fips.enabled: true
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].env
+
+# It reads the secrets YBA writes with mode 600, so it must run as the yugaware container's user.
+- it: runs as root when the yugaware container does
+  template: statefulset.yaml
+  set:
+    securityContext.enabled: false
+    perf-advisor-chart.yugaware.enabled: false
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].securityContext
+      value:
+        runAsUser: 0
+
+- it: takes the container security context the yugaware container takes
+  template: statefulset.yaml
+  set:
+    containerSecurityContext.enabled: true
+    containerSecurityContext.runAsUser: 12345
+    containerSecurityContext.runAsGroup: 12345
+    perf-advisor-chart.yugaware.enabled: false
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].securityContext
+      value:
+        runAsUser: 12345
+        runAsGroup: 12345
+        runAsNonRoot: true
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].securityContext
+      value:
+        runAsUser: 12345
+        runAsGroup: 12345
+        runAsNonRoot: true
+
+- it: inherits the pod security context by default, like the yugaware container
+  template: statefulset.yaml
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].securityContext
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].securityContext
+
+- it: renders no container, volume or mount when disabled
+  template: statefulset.yaml
+  set:
+    otelCollector.enabled: false
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")]
+  - notContains:
+      path: spec.template.spec.volumes
+      content:
+        name: otel-collector-bin
+        emptyDir: {}
+  - notContains:
+      path: spec.template.spec.containers[?(@.name == "yugaware")].volumeMounts
+      content:
+        name: yugaware-storage
+        mountPath: /opt/yugabyte/otel-collector
+        subPath: otel_collector
+
+- it: leaves YBA's config without the directory when disabled
+  template: configs.yaml
+  set:
+    otelCollector.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-app-config
+  asserts:
+  - notMatchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector'
+
+# helm upgrade --reuse-values from a chart without otelCollector carries no such key.
+- it: renders as disabled without its values
+  template: statefulset.yaml
+  set:
+    otelCollector: null
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")]
+
+# It federates from whichever Prometheus YBA uses.
+- it: runs the collector with an external Prometheus
+  template: statefulset.yaml
+  set:
+    prometheus.enabled: false
+  asserts:
+  - exists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")]
+
+- it: points YBA at the config directory with an external Prometheus
+  template: configs.yaml
+  set:
+    prometheus.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-app-config
+  asserts:
+  - matchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector.config_dir = /opt/yugabyte/otel-collector'

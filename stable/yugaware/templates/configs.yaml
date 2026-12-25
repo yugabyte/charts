@@ -114,6 +114,11 @@ data:
       swamper.targetPath = /opt/yugabyte/prometheus/targets
       swamper.rulesPath = /opt/yugabyte/prometheus/rules
 {{- end }}
+{{- if (.Values.otelCollector | default dict).enabled }}
+      # Where YBA writes the configuration of the otel-collector container in this pod.
+      yba_otel_collector.config_dir = /opt/yugabyte/otel-collector
+      yba_otel_collector.metrics_port = {{ .Values.otelCollector.metricsPort | default 8890 }}
+{{- end }}
       storage.path = /opt/yugabyte/yugaware/data
       docker.network = bridge
       seedData = false
@@ -715,6 +720,14 @@ data:
         file_sd_configs:
           - files:
             - '/opt/yugabyte/prometheus/targets/otel.*.json'
+      {{- if (.Values.otelCollector | default dict).enabled }}
+
+      # The otel-collector container of this pod. Its own metrics are on loopback only: an alert
+      # needs them to tell when it should run but doesn't.
+      - job_name: 'yba-otel-collector'
+        static_configs:
+          - targets: ['127.0.0.1:{{ .Values.otelCollector.metricsPort | default 8890 }}']
+      {{- end }}
 
       - job_name: "node"
         # DB node exporters serve the node-to-node certificate, signed by a per-universe CA.
