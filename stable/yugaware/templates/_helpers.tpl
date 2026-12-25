@@ -584,3 +584,19 @@ limit that is set is kept as it is. Takes the resources map, or nil; renders not
     {{- toYaml $resources -}}
   {{- end -}}
 {{- end -}}
+
+{{/*
+Lets YBA register drain-guard's webhook. Webhooks exist only at cluster scope, so this goes in a
+ClusterRole even with namespaced RBAC.
+*/}}
+{{- define "yugaware.drainGuardWebhookRule" -}}
+- apiGroups:
+  - "admissionregistration.k8s.io"
+  resources:
+  - "validatingwebhookconfigurations"
+  verbs:
+  - "get"
+  - "create"
+  - "delete"
+  - "patch"
+{{- end -}}

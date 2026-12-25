@@ -50,3 +50,77 @@ tests:
       namespaced: true
   asserts:
   - notFailedTemplate: {}
+
+- it: grants nothing for drain-guard by default
+  asserts:
+  - notContains: &registerWebhooks
+      path: rules
+      content:
+        apiGroups: ["admissionregistration.k8s.io"]
+        resources: ["validatingwebhookconfigurations"]
+        verbs: ["get", "create", "delete", "patch"]
+    documentSelector: &permissions
+      path: $[?(@.rules)].metadata.name
+      value: RELEASE-NAME
+  - notContains: &createRoles
+      path: rules
+      content:
+        apiGroups: ["rbac.authorization.k8s.io"]
+        resources: ["roles", "rolebindings"]
+        verbs: ["get", "create", "delete", "patch"]
+    documentSelector: *permissions
+
+- it: renders after helm upgrade --reuse-values from an older chart
+  set:
+    rbac.drainGuard: null
+  asserts:
+  - notContains: *createRoles
+    documentSelector: *permissions
+
+- it: lets YBA run drain-guard without registering its webhook
+  set:
+    rbac.drainGuard.enabled: true
+  asserts:
+  - contains: *createRoles
+    documentSelector: *permissions
+  - notContains: *registerWebhooks
+    documentSelector: *permissions
+
+- it: lets YBA register the webhook too
+  set:
+    rbac.drainGuard.enabled: true
+    rbac.drainGuard.registerWebhook: true
+  asserts:
+  - contains: *createRoles
+    documentSelector: *permissions
+  - contains: *registerWebhooks
+    documentSelector: *permissions
+
+- it: grants nothing cluster-wide with namespaced RBAC and no webhook
+  set:
+    rbac.namespaced: true
+    rbac.drainGuard.enabled: true
+  asserts:
+  - contains: *createRoles
+    documentSelector: *permissions
+  - notContains: *registerWebhooks
+    documentSelector: &clusterPermissions
+      path: $[?(@.rules)].metadata.name
+      value: RELEASE-NAME-cluster-list
+  - notContains: *createRoles
+    documentSelector: *clusterPermissions
+
+- it: with namespaced RBAC, only the webhook permission is cluster-wide
+  set:
+    rbac.namespaced: true
+    rbac.drainGuard.enabled: true
+    rbac.drainGuard.registerWebhook: true
+  asserts:
+  - contains: *createRoles
+    documentSelector: *permissions
+  - notContains: *registerWebhooks
+    documentSelector: *permissions
+  - contains: *registerWebhooks
+    documentSelector: *clusterPermissions
+  - notContains: *createRoles
+    documentSelector: *clusterPermissions
