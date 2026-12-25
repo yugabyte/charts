@@ -1,0 +1,154 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "drainGuard.labels" . | nindent 4 }}
+spec:
+  replicas: 2
+  {{- /* Evictions are refused while no pod is Ready, so the running pods stay until new ones work. */}}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      {{- include "drainGuard.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "drainGuard.selectorLabels" . | nindent 8 }}
+        yugabyte.io/universe-uuid: {{ .Values.universeId | quote }}
+      annotations:
+        checksum/startup-credentials: {{ include "drainGuard.startupCredentials" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ include "drainGuard.serviceAccountName" . }}
+      {{- with .Values.image.pullSecretName }}
+      imagePullSecrets:
+        - name: {{ . }}
+      {{- end }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- if .Values.podSecurityContext.enabled }}
+      securityContext:
+        {{- omit .Values.podSecurityContext "enabled" | toYaml | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    {{- include "drainGuard.selectorLabels" . | nindent 20 }}
+      initContainers:
+        - name: copy-drain-guard
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["cp", "/opt/drain-guard/bin/drain-guard", "/target/drain-guard"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: &securityContext
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: bin
+              mountPath: /target
+      containers:
+        - name: drain-guard
+          {{- /* The universe's own image, so that yb-admin matches its version. */}}
+          image: "{{ .Values.universeImage.repository }}:{{ required "universeImage.tag is required" .Values.universeImage.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/opt/drain-guard/bin/drain-guard"]
+          args:
+            {{- include "drainGuard.args" . | nindent 12 }}
+          env:
+            {{- /* The binary is a FIPS build, which would otherwise default to on. */}}
+            - name: GODEBUG
+              value: fips140={{ ternary "on" "off" .Values.fips.enabled }}
+          ports:
+            {{- /* A GKE private cluster's control plane reaches nodes only on 443 and 10250. */}}
+            - name: https
+              containerPort: 10250
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: https
+              scheme: HTTPS
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: https
+              scheme: HTTPS
+            periodSeconds: 10
+          lifecycle:
+            {{- /* The API server can still send evictions here until the Service drops the pod. */}}
+            preStop:
+              exec:
+                command: ["sleep", "5"]
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: *securityContext
+          volumeMounts:
+            - name: bin
+              mountPath: /opt/drain-guard/bin
+              readOnly: true
+            - name: webhook-tls
+              mountPath: /opt/drain-guard/webhook-tls
+              readOnly: true
+            {{- if .Values.dbTls.caCert }}
+            - name: universe-ca
+              mountPath: /opt/drain-guard/universe-ca
+              readOnly: true
+            {{- end }}
+            {{- if eq .Values.db.auth "cert" }}
+            - name: db-client
+              mountPath: /opt/drain-guard/db-client
+              readOnly: true
+            {{- else }}
+            - name: db-password
+              mountPath: /opt/drain-guard/db-password
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: bin
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: webhook-tls
+          secret:
+            secretName: {{ include "drainGuard.webhookTlsSecret" . }}
+        {{- if .Values.dbTls.caCert }}
+        - name: universe-ca
+          secret:
+            secretName: {{ .Release.Name }}-universe-ca
+        {{- end }}
+        {{- if eq .Values.db.auth "cert" }}
+        - name: db-client
+          secret:
+            secretName: {{ required "db.clientCertSecretName is required when db.auth is cert" .Values.db.clientCertSecretName }}
+        {{- else }}
+        - name: db-password
+          secret:
+            secretName: {{ required (printf "db.passwordSecret.name is required when db.auth is %s" .Values.db.auth) .Values.db.passwordSecret.name }}
+            items:
+              - key: {{ .Values.db.passwordSecret.key }}
+                path: password
+        {{- end }}

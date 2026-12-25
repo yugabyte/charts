@@ -1,0 +1,289 @@
+suite: drain-guard pods
+values:
+- values.yaml
+release:
+  name: u1-drain-guard
+  namespace: yb
+templates:
+- templates/deployment.yaml
+- templates/rbac.yaml
+- templates/pdb.yaml
+- templates/serviceaccount.yaml
+- templates/universe-ca.yaml
+tests:
+- it: logs in over the local socket by default
+  asserts:
+  - template: templates/deployment.yaml
+    equal:
+      path: spec.template.spec.containers[0].args
+      value:
+      - start
+      - --listen=:10250
+      - --tls-cert=/opt/drain-guard/webhook-tls/tls.crt
+      - --tls-key=/opt/drain-guard/webhook-tls/tls.key
+      - --universe-id=00000000-0000-4000-8000-000000000001
+      - --cluster=gke-west
+      - --guarded-pod-name-regex=^(ybu1-us-west1-a-xlkb-)?yb-(master|tserver)(-\d+)?-\d+$
+      - --master-rpc-addresses=m0:7100,m1:7100
+      - --master-http-addresses=m0:7000,m1:7000
+      - --master-min-available=2
+      - --tserver-min-available=1
+      - --yb-admin-certs-dir=/opt/drain-guard/universe-ca
+      - --db-auth=local
+      - --db-local-socket=/tmp/.yb.*:5433/.s.PGSQL.5433
+      - --db-exec-namespace=yb
+      - --db-password-file=/opt/drain-guard/db-password/password
+  - template: templates/deployment.yaml
+    equal:
+      path: spec.template.spec.containers[0].ports[0].containerPort
+      value: 10250
+  - template: templates/rbac.yaml
+    documentIndex: 0
+    contains:
+      path: rules
+      content:
+        apiGroups: [""]
+        resources: ["pods/exec"]
+        verbs: ["create"]
+
+- it: password login connects to the hosts and cannot exec
+  set:
+    db.auth: password
+    db.hosts: t0:5433,t1:5433
+  asserts:
+  - template: templates/deployment.yaml
+    contains:
+      path: spec.template.spec.containers[0].args
+      content: --db-hosts=t0:5433,t1:5433
+  - template: templates/deployment.yaml
+    contains:
+      path: spec.template.spec.containers[0].args
+      content: --db-sslrootcert=/opt/drain-guard/universe-ca/ca.crt
+  - template: templates/deployment.yaml
+    notContains:
+      path: spec.template.spec.containers[0].args
+      content: --db-local-socket=/tmp/.yb.*:5433/.s.PGSQL.5433
+  - template: templates/rbac.yaml
+    documentIndex: 0
+    lengthEqual:
+      path: rules
+      count: 1
+
+- it: cert login mounts the client certificate instead of the password
+  set:
+    db.auth: cert
+    db.hosts: t0:5433
+    db.clientCertSecretName: dg-client
+    db.passwordSecret.name: ""
+  template: templates/deployment.yaml
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[0].args
+      content: --db-sslcert=/opt/drain-guard/db-client/tls.crt
+  - contains:
+      path: spec.template.spec.volumes
+      content:
+        name: db-client
+        secret:
+          secretName: dg-client
+  - notExists:
+      path: spec.template.spec.volumes[?(@.name == "db-password")]
+
+- it: yb-admin uses no CA when only client-to-node TLS is on
+  set:
+    dbTls.nodeToNode: false
+  template: templates/deployment.yaml
+  asserts:
+  - notContains:
+      path: spec.template.spec.containers[0].args
+      content: --yb-admin-certs-dir=/opt/drain-guard/universe-ca
+
+- it: keeps the universe's CA in its own Secret
+  asserts:
+  - template: templates/universe-ca.yaml
+    equal:
+      path: data
+      value: {ca.crt: Y2E=}
+  - template: templates/universe-ca.yaml
+    equal:
+      path: metadata.name
+      value: &caSecret u1-drain-guard-universe-ca
+  - template: templates/deployment.yaml
+    equal:
+      path: spec.template.spec.volumes[?(@.name == "universe-ca")].secret.secretName
+      value: *caSecret
+
+- it: uses no CA without TLS
+  set:
+    dbTls.caCert: ""
+  asserts:
+  - template: templates/universe-ca.yaml
+    hasDocuments:
+      count: 0
+  - template: templates/deployment.yaml
+    notContains:
+      path: spec.template.spec.containers[0].args
+      content: --yb-admin-certs-dir=/opt/drain-guard/universe-ca
+  - template: templates/deployment.yaml
+    notExists:
+      path: spec.template.spec.volumes[?(@.name == "universe-ca")]
+
+- it: runs as the image's user by default
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.securityContext
+      value: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001}
+  - notExists:
+      path: spec.template.spec.priorityClassName
+
+- it: leaves the user to OpenShift
+  set:
+    podSecurityContext.enabled: false
+  template: templates/deployment.yaml
+  asserts:
+  - notExists:
+      path: spec.template.spec.securityContext
+
+- it: runs outside FIPS mode by default
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].env
+      value:
+      - name: GODEBUG
+        value: fips140=off
+- it: turns FIPS mode on
+  template: templates/deployment.yaml
+  set:
+    fips.enabled: true
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[0].env
+      value:
+      - name: GODEBUG
+        value: fips140=on
+- it: sets the priority class
+  set:
+    priorityClassName: high
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.priorityClassName
+      value: high
+
+- it: keeps the running pods until new ones are Ready
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.strategy.rollingUpdate.maxUnavailable
+      value: 0
+
+- it: pods that never become Ready do not block draining their nodes
+  template: templates/pdb.yaml
+  capabilities: {majorVersion: 1, minorVersion: 27}
+  asserts:
+  - equal:
+      path: spec.unhealthyPodEvictionPolicy
+      value: AlwaysAllow
+
+- it: leaves out the eviction policy before Kubernetes 1.27
+  template: templates/pdb.yaml
+  capabilities: {majorVersion: 1, minorVersion: 26}
+  asserts:
+  - notExists:
+      path: spec.unhealthyPodEvictionPolicy
+
+- it: copies the binary from the drain-guard image into the universe's image
+  set:
+    image.tag: 2026.1.9.0-b1
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.initContainers[0].image
+      value: quay.io/yugabyte/drain-guard:2026.1.9.0-b1
+  - equal:
+      path: spec.template.spec.containers[0].image
+      value: yugabytedb/yugabyte:2026.1.3.3-b3
+
+- it: one replica survives a node drain
+  asserts:
+  - template: templates/pdb.yaml
+    equal:
+      path: spec.minAvailable
+      value: 1
+  - template: templates/pdb.yaml
+    equal:
+      path: spec.selector.matchLabels
+      value: &podLabels
+        app.kubernetes.io/name: drain-guard
+        app.kubernetes.io/instance: u1-drain-guard
+  - template: templates/deployment.yaml
+    isSubset:
+      path: spec.template.metadata.labels
+      content: *podLabels
+  - template: templates/deployment.yaml
+    equal:
+      path: spec.template.spec.affinity.podAntiAffinity.preferredDuringSchedulingIgnoredDuringExecution[0].podAffinityTerm.labelSelector.matchLabels
+      value: *podLabels
+
+- it: hashes the CA and the password Secret's version
+  template: templates/deployment.yaml
+  kubernetesProvider:
+    scheme: &secretScheme
+      "v1/Secret":
+        gvr: {version: v1, resource: secrets}
+        namespaced: true
+    objects:
+    - {apiVersion: v1, kind: Secret, metadata: {name: db-password, namespace: yb, uid: u1, resourceVersion: "1"}, data: {password: cHc=}}
+  asserts:
+  - equal: &checksum
+      path: spec.template.metadata.annotations["checksum/startup-credentials"]
+      value: 21c06628c2be20d36613beb710dd91971ad9bde3b4a23c769175ce4cfe660949
+
+- it: restarts when the CA changes
+  set:
+    dbTls.caCert: bmV3
+  template: templates/deployment.yaml
+  kubernetesProvider:
+    scheme: *secretScheme
+    objects:
+    - {apiVersion: v1, kind: Secret, metadata: {name: db-password, namespace: yb, uid: u1, resourceVersion: "1"}, data: {password: cHc=}}
+  asserts:
+  - notEqual: *checksum
+
+- it: restarts when the password changes
+  template: templates/deployment.yaml
+  kubernetesProvider:
+    scheme: *secretScheme
+    objects:
+    - {apiVersion: v1, kind: Secret, metadata: {name: db-password, namespace: yb, uid: u1, resourceVersion: "2"}, data: {password: bmV3}}
+  asserts:
+  - notEqual: *checksum
+
+- it: replaces the + of a chart version, which a label cannot hold
+  chart:
+    version: 2026.2.0+1
+  template: templates/deployment.yaml
+  asserts:
+  - equal:
+      path: metadata.labels["helm.sh/chart"]
+      value: yb-drain-guard-2026.2.0_1
+
+- it: uses an existing service account
+  set:
+    serviceAccount.create: false
+    serviceAccount.name: mine
+  asserts:
+  - template: templates/serviceaccount.yaml
+    hasDocuments:
+      count: 0
+  - template: templates/deployment.yaml
+    equal:
+      path: spec.template.spec.serviceAccountName
+      value: mine
+  - template: templates/rbac.yaml
+    documentIndex: 1
+    equal:
+      path: subjects[0].name
+      value: mine

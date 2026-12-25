@@ -1,0 +1,12 @@
+{{- if .Values.dbTls.caCert }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-universe-ca
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "drainGuard.labels" . | nindent 4 }}
+type: Opaque
+data:
+  ca.crt: {{ .Values.dbTls.caCert }}
+{{- end }}

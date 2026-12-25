@@ -1,0 +1,142 @@
+# Default values for yb-drain-guard.
+# Install one release per universe in each namespace that runs its pods. YugabyteDB Anywhere sets
+# the values marked (required); rendering fails without them.
+
+## An init container copies the binary out of the drain-guard image, so the image must include cp.
+image:
+  repository: quay.io/yugabyte/drain-guard
+  ## Defaults to the chart's appVersion.
+  tag: ""
+  pullPolicy: IfNotPresent
+  ## Used for both images.
+  pullSecretName: ""
+
+## The image the universe's own pods run. drain-guard runs inside it, so that the yb-admin it calls
+## matches the universe's version.
+universeImage:
+  repository: yugabytedb/yugabyte
+  ## (required)
+  tag: ""
+
+fips:
+  ## Runs drain-guard in FIPS mode. TLS then rejects certificates with an RSA key below 2048 bits,
+  ## which YugabyteDB Anywhere accepts when it is not in FIPS mode itself.
+  enabled: false
+
+## Universe UUID (required)
+universeId: ""
+## Name of this Kubernetes cluster, e.g. aws-london (required)
+cluster: ""
+## Matches the names of this universe's master and tserver pods, and no other universe's (required),
+## e.g. ^(ybu1-us-west1-a-xlkb-)?yb-(master|tserver)(-[0-9]+)?-[0-9]+$
+guardedPodNameRegex: ""
+## Host the master lists a pod's server by. Unset uses drain-guard's default,
+## {pod_name}.{service_name}.{namespace}.svc.{cluster_domain}
+podAddressTemplate: ""
+## Unset uses drain-guard's default, cluster.local
+clusterDomain: ""
+
+master:
+  ## Comma-separated host:port list (required)
+  rpcAddresses: ""
+  ## Comma-separated host:port list (required). Write https://host:port when the master web server
+  ## uses TLS.
+  httpAddresses: ""
+  ## Masters in the whole universe, other than the one taken down, that must stay available
+  ## (required, at least 1)
+  minAvailable: 0
+
+tserver:
+  ## Tservers in the whole universe, other than the one taken down, that must stay available
+  ## (required, at least 1)
+  minAvailable: 0
+
+dbTls:
+  ## Base64-encoded PEM of the universe's root CA, as in the yugabyte chart's tls.rootCA.cert. Leave
+  ## empty when the universe does not use TLS.
+  caCert: ""
+  ## Set to false when node-to-node TLS is off but client-to-node TLS is on.
+  nodeToNode: true
+
+## The lock database, in the universe's own YSQL.
+db:
+  ## local: password login over a tserver pod's Unix socket, through pods/exec
+  ## password: password login over hosts
+  ## cert: client certificate login over hosts
+  auth: local
+  ## Socket file in a tserver pod (required for local), e.g. /tmp/.yb.*:5433/.s.PGSQL.5433
+  localSocket: ""
+  ## Comma-separated YSQL host:port list (required for password and cert)
+  hosts: ""
+  ## For password and cert. Unset uses drain-guard's default, verify-full. Set to disable when
+  ## client-to-node TLS is off.
+  sslMode: ""
+  passwordSecret:
+    ## (required for local and password)
+    name: ""
+    key: password
+  ## Secret with tls.crt and tls.key, CN drain_guard (required for cert)
+  clientCertSecretName: ""
+
+## drain-guard tunables, by flag name. Unset ones use drain-guard's defaults. Only these are accepted:
+## lock-ttl, validation-wait, request-deadline, check-timeout, eviction-settle-timeout,
+## uptime-report-lag, follower-lag-bound, heartbeat-timeout, db-name, db-user
+config: {}
+
+webhook:
+  ## Registers the webhook. Turn on only once the drain-guard pods are Ready. See the README. Leave it
+  ## off for a cluster administrator to register the webhook instead.
+  enabled: false
+  ## matchConditions need Kubernetes 1.28. Unset detects the cluster's version.
+  useMatchConditions: ""
+  ## The webhook's certificate comes from existingTlsSecret, else cert-manager, else the chart
+  ## generates one.
+  ## Secret with tls.crt and tls.key, valid for <release>.<namespace>.svc. Needs caBundle.
+  existingTlsSecret: ""
+  ## Base64-encoded PEM CA of the webhook's certificate. With cert-manager, needed only when its
+  ## cainjector is not running.
+  caBundle: ""
+  certManager:
+    enabled: false
+    issuerRef:
+      name: ""
+      kind: Issuer
+      group: cert-manager.io
+    ## Set when the issuer requires a common name, as AWS Private CA does. At most 64 characters.
+    commonName: ""
+    duration: 2160h
+    renewBefore: 360h
+
+serviceAccount:
+  create: true
+  ## Defaults to the release name.
+  name: ""
+
+rbac:
+  ## Set to false when the service account already has the permissions in templates/rbac.yaml.
+  create: true
+
+## Used for the drain-guard container and its init container. The CPU limit keeps yb-admin from being
+## throttled.
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    cpu: "1"
+    memory: 256Mi
+
+podSecurityContext:
+  ## Set to false on OpenShift, which picks the user itself.
+  enabled: true
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+
+## Keep above config.check-timeout plus 10s, so that running checks can record their results.
+terminationGracePeriodSeconds: 60
+
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []

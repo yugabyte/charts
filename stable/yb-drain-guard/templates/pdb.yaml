@@ -1,0 +1,16 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "drainGuard.labels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  {{- if semverCompare ">=1.27-0" .Capabilities.KubeVersion.Version }}
+  {{- /* Otherwise pods that never become Ready would block draining their own nodes. */}}
+  unhealthyPodEvictionPolicy: AlwaysAllow
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "drainGuard.selectorLabels" . | nindent 6 }}

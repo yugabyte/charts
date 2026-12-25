@@ -1,0 +1,20 @@
+suite: release notes
+values:
+- values.yaml
+release:
+  name: u1-drain-guard
+  namespace: yb
+templates:
+- templates/NOTES.txt
+tests:
+- it: says that evictions are not checked while the webhook is off
+  asserts:
+  - matchRegexRaw:
+      pattern: upgrade with webhook.enabled=true
+
+- it: names the webhook to delete when evictions are blocked
+  set:
+    webhook.enabled: true
+  asserts:
+  - matchRegexRaw:
+      pattern: kubectl delete validatingwebhookconfiguration yb-u1-drain-guard
