@@ -540,15 +540,22 @@ prometheus:
 ## otel_collector directory of the yugaware volume; the collector stays idle until YBA writes one.
 ## It needs no Service.
 otelCollector:
+  ## With prometheus.enabled off, the collector federates from the external Prometheus YBA is
+  ## pointed at. Nothing watches the collector then: its metrics stay on loopback, and YBA's alert
+  ## rules reach only the Prometheus in this pod.
   enabled: true
   ## Port the collector serves its own metrics on, over plain HTTP on 127.0.0.1 only. The
   ## Prometheus in this pod scrapes it to alert when the collector should run but doesn't.
   ## Nothing outside the pod reaches it, so it needs no TLS or auth.
   metricsPort: 8890
-  ## Each CPU or memory request without a limit gets a limit equal to it, as for the init
-  ## containers below; set limits to choose them yourself.
+  ## Until YBA has something to send, only the idle wrapper runs, so the requests are small and
+  ## the limits leave room for the collector. Each CPU or memory request without a limit gets a
+  ## limit equal to it, as for the init containers below.
   resources:
     requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
       cpu: "0.25"
       memory: 512Mi
 

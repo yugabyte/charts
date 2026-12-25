@@ -96,15 +96,16 @@ tests:
       path: data["prometheus.yml"]
       pattern: 'yba-otel-collector'
 
-- it: has equal requests and limits by default
+# Only the idle wrapper runs until YBA has something to send.
+- it: requests little and leaves room for the collector by default
   template: statefulset.yaml
   asserts:
   - equal:
       path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
       value:
         requests:
-          cpu: "0.25"
-          memory: 512Mi
+          cpu: 50m
+          memory: 128Mi
         limits:
           cpu: "0.25"
           memory: 512Mi
@@ -119,11 +120,48 @@ tests:
       path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
       value:
         requests:
-          cpu: "0.25"
-          memory: 512Mi
+          cpu: 50m
+          memory: 128Mi
         limits:
           cpu: "1"
           memory: 1Gi
+
+- it: gives a request without a limit a limit equal to it
+  template: statefulset.yaml
+  set:
+    otelCollector.resources:
+      requests:
+        cpu: "0.5"
+        memory: 256Mi
+      limits: null
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].resources
+      value:
+        requests:
+          cpu: "0.5"
+          memory: 256Mi
+        limits:
+          cpu: "0.5"
+          memory: 256Mi
+
+# otelcol-unified is a GOFIPS140 build, which defaults to FIPS mode.
+- it: turns FIPS mode off unless FIPS is enabled
+  template: statefulset.yaml
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].env
+      value:
+      - name: GODEBUG
+        value: fips140=off
+
+- it: leaves the collector in FIPS mode when FIPS is enabled
+  template: statefulset.yaml
+  set:
+    yugaware.fips.enabled: true
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")].env
 
 # It reads the secrets YBA writes with mode 600, so it must run as the yugaware container's user.
 - it: runs as root when the yugaware container does
@@ -205,3 +243,24 @@ tests:
   asserts:
   - notExists:
       path: spec.template.spec.containers[?(@.name == "otel-collector")]
+
+# It federates from whichever Prometheus YBA uses.
+- it: runs the collector with an external Prometheus
+  template: statefulset.yaml
+  set:
+    prometheus.enabled: false
+  asserts:
+  - exists:
+      path: spec.template.spec.containers[?(@.name == "otel-collector")]
+
+- it: points YBA at the config directory with an external Prometheus
+  template: configs.yaml
+  set:
+    prometheus.enabled: false
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugaware-app-config
+  asserts:
+  - matchRegex:
+      path: data["application.docker.conf"]
+      pattern: 'yba_otel_collector.config_dir = /opt/yugabyte/otel-collector'
