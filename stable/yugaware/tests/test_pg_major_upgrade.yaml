@@ -8,7 +8,7 @@ tests:
   asserts:
   - equal:
       path: spec.template.spec.initContainers[?(@.name == "pg-major-upgrade")].image
-      value: quay.io/yugabyte/yba-postgres-upgrade:pg-18-b1
+      value: quay.io/yugabyte/yba-postgres-upgrade:pg-18-b2
   - contains:
       path: spec.template.spec.initContainers[?(@.name == "pg-major-upgrade")].volumeMounts
       content:

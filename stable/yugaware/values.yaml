@@ -58,7 +58,7 @@ image:
   # Rollback to an older Postgres major is not supported.
   postgresUpgrade:
     registry: quay.io/yugabyte
-    tag: pg-18-b1
+    tag: pg-18-b2
     name: yba-postgres-upgrade
 
   prometheus:
