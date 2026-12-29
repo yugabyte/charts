@@ -1,0 +1,39 @@
+# yugabyte-drain-guard-webhook role lets the platform software register
+# drain-guard's webhook. Without it, a cluster administrator has to
+# register the webhook.
+#
+# Webhooks exist only at cluster scope, and Kubernetes cannot limit this
+# to drain-guard's own. The platform software can then change or delete
+# any ValidatingWebhookConfiguration, or create one that receives or
+# blocks every write in the cluster, including Secrets.
+#
+# Turn drain-guard off in every universe before deleting this. Otherwise
+# its webhook is left behind and blocks evictions.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: yugabyte-drain-guard-webhook
+rules:
+- apiGroups:
+  - "admissionregistration.k8s.io"
+  resources:
+  - "validatingwebhookconfigurations"
+  verbs:
+  - "get"
+  - "create"
+  - "delete"
+  - "patch"
+---
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: yugabyte-drain-guard-webhook
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: yugabyte-drain-guard-webhook
+subjects:
+  - kind: ServiceAccount
+    name: yugabyte-platform-universe-management
+    namespace: <SA_NAMESPACE>

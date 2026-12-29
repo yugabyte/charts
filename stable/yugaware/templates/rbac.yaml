@@ -151,6 +151,48 @@ rules:
   - "create"
   - "patch"
   - "delete"
+{{- $drainGuard := .Values.rbac.drainGuard | default dict }}
+{{- $registerWebhook := and $drainGuard.enabled $drainGuard.registerWebhook }}
+{{- if $drainGuard.enabled }}
+# Set of permissions required to install, upgrade, delete the yb-drain-guard chart
+- apiGroups:
+  - "apps"
+  resources:
+  - "deployments"
+  verbs:
+  - "get"
+  - "create"
+  - "delete"
+  - "patch"
+- apiGroups:
+  - "apps"
+  resources:
+  - "replicasets"
+  verbs:
+  - "list"                      # needed by helm --wait
+- apiGroups:
+  - ""
+  resources:
+  - "serviceaccounts"
+  verbs:
+  - "get"
+  - "create"
+  - "delete"
+  - "patch"
+- apiGroups:
+  - "rbac.authorization.k8s.io"
+  resources:
+  - "roles"
+  - "rolebindings"
+  verbs:
+  - "get"
+  - "create"
+  - "delete"
+  - "patch"
+{{- if and $registerWebhook (not .Values.rbac.namespaced) }}
+{{ include "yugaware.drainGuardWebhookRule" . }}
+{{- end }}
+{{- end }}
 # Set of permissions required by YBA to manage YB DB universes
 {{- if not .Values.rbac.namespaced }}
 - apiGroups:
@@ -301,6 +343,9 @@ rules:
   verbs:
   - "get"
   - "list"
+{{- if $registerWebhook }}
+{{ include "yugaware.drainGuardWebhookRule" . }}
+{{- end }}
 # required to scrape resource metrics like CPU, memory, etc.
 # required to validate zones during provider creation
 # required to auto-fill the zone labels for provider creation
