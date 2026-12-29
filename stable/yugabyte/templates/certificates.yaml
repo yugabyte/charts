@@ -159,6 +159,10 @@ spec:
 {{- end }}
 {{- end }}
 
+{{- /* A client certificate for an RPC client outside the cluster, such as YugabyteDB Anywhere
+       when node_to_node_encryption_use_client_certificates is set. Pods don't mount it
+       (PLAT-24440). */}}
+{{- if $root.Values.tls.certManager.rpcClientCert }}
 ---
 {{ $appLabelArgs := dict "label" "yugabyte" "root" $root }}
 apiVersion: cert-manager.io/v1
@@ -194,4 +198,5 @@ spec:
   uris: []
   ipAddresses: []
 ---
+{{- end }}
 {{- end }}
