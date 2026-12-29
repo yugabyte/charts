@@ -755,6 +755,13 @@ spec:
           - name: {{ $root.Values.oldNamingStyle | ternary "datadir0" (printf "%s0" (include "yugabyte.volume_name" $root)) }}
             mountPath: /var/yugabyte/cores
             subPath: cores
+          {{- /* Every data volume at the main container's paths: YBA execs here to create and
+                 release the ballast file at each volume's root, since this container keeps
+                 running while yb-master/yb-tserver crash-loop on a full disk. */}}
+          {{- range $index := until (int ($storageInfo.count)) }}
+          - name: {{ $root.Values.oldNamingStyle | ternary (printf "datadir%d" $index) (printf "%s%d" (include "yugabyte.volume_name" $root) $index) }}
+            mountPath: /mnt/disk{{ $index }}
+          {{- end }}
         {{- if $root.Values.ybCleanup.resources }}
         resources: {{ toYaml $root.Values.ybCleanup.resources | nindent 10 }}
         {{- end }}
