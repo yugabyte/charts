@@ -605,14 +605,20 @@ exec:
   - -c
   - |
     {{- if not .Values.disableYsql }}
-    {{- if (or .Values.authCredentials.ysql.password (eq .Values.gflags.tserver.ysql_enable_auth "true") .Values.authCredentials.ysql.passwordSecretName) }}
-    unix_socket=$(find /tmp -name ".yb.*");
-    ysqlsh_output=$(ysqlsh -U yugabyte -h "${unix_socket}" -d system_platform -c "\\conninfo");
+    {{- /* The Unix socket, whatever ysql_enable_auth is (PLAT-24718): libpq uses no TLS on it, so
+           a custom mTLS ysql_hba_conf and the client CA don't apply, and "local all yugabyte trust"
+           lets yugabyte in. ysqlsh -h <dir> -p <port> opens <dir>/.s.PGSQL.<port>, so ignore
+           sockets a SIGKILLed postmaster left on another port. Postgres falls back to /tmp when
+           tmp_dir is too long; the newest socket wins. */}}
+    {{- $ysqlPort := index (include "yugabyte.yb_tservers.ports" . | fromYaml) "tcp-ysql-port" }}
+    {{- $tmpDir := .Values.gflags.tserver.tmp_dir | default "/tmp" | trimSuffix "/" }}
+    ysql_socket=$(ls -t {{ if ne $tmpDir "/tmp" }}{{ $tmpDir }}/.yb.*/.s.PGSQL.{{ $ysqlPort }} {{ end }}/tmp/.yb.*/.s.PGSQL.{{ $ysqlPort }} 2>/dev/null | head -1);
+    if [[ -z "${ysql_socket}" ]]; then
+      echo "No YSQL Unix socket .s.PGSQL.{{ $ysqlPort }} found";
+      exit 1;
+    fi
+    ysqlsh_output=$(ysqlsh -U yugabyte -h "$(dirname "${ysql_socket}")" -p {{ $ysqlPort }} -d system_platform -c "\\conninfo");
     exit_code="$?";
-    {{- else }}
-    ysqlsh_output=$(ysqlsh -U yugabyte -h 127.0.0.1 -p {{ index (include "yugabyte.yb_tservers.ports" . | fromYaml) "tcp-ysql-port" }} -d system_platform -c "\\conninfo");
-    exit_code="$?";
-    {{- end }}
 
     if [[ $exit_code -ne 0 ]]; then
       echo "Error while executing ysqlsh command. Exit code: ${exit_code}";
