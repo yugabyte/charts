@@ -1,0 +1,11 @@
+apiVersion: v2
+name: yb-drain-guard
+version: 2026.1.3
+appVersion: 2026.1.3.3-b3
+# 1.21 is the first version with policy/v1 and the kubernetes.io/metadata.name namespace label.
+kubeVersion: ">=1.21.0-0"
+home: https://www.yugabyte.com
+description: Eviction webhook that keeps Kubernetes node drains from taking down more YugabyteDB servers than a universe can tolerate.
+icon: https://avatars0.githubusercontent.com/u/17074854?s=200&v=4
+sources:
+- https://github.com/yugabyte/yugabyte-db

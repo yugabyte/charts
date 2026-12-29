@@ -1,0 +1,17 @@
+{{- $tunables := list "lock-ttl" "validation-wait" "request-deadline" "check-timeout" "eviction-settle-timeout" "uptime-report-lag" "follower-lag-bound" "heartbeat-timeout" "db-name" "db-user" }}
+{{- range $flag, $_ := .Values.config }}
+  {{- if not (has $flag $tunables) }}
+    {{- fail (printf "\n\nconfig must not set %q. It accepts only drain-guard's tunables: %s.\nThe chart sets every other flag from its own values.\n" $flag (join ", " $tunables)) }}
+  {{- end }}
+{{- end }}
+{{- $auth := .Values.db.auth }}
+{{- if not (has $auth (list "local" "password" "cert")) }}
+  {{- fail (printf "\n\ndb.auth is %q but must be local, password or cert.\n" (toString $auth)) }}
+{{- end }}
+{{- $sslMode := .Values.db.sslMode | default "verify-full" }}
+{{- if and (ne $auth "local") (hasPrefix "verify-" $sslMode) (not .Values.dbTls.caCert) }}
+  {{- fail (printf "\n\ndb.sslMode %s needs the universe's CA in dbTls.caCert.\nSet db.sslMode=disable if client-to-node TLS is off.\n" $sslMode) }}
+{{- end }}
+{{- if or (lt (int .Values.master.minAvailable) 1) (lt (int .Values.tserver.minAvailable) 1) }}
+  {{- fail "\n\nmaster.minAvailable and tserver.minAvailable are required, and must be at least 1.\nThey count servers across the whole universe.\n" }}
+{{- end }}

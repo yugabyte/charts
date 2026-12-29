@@ -1,0 +1,17 @@
+universeId: 00000000-0000-4000-8000-000000000001
+cluster: gke-west
+guardedPodNameRegex: '^(ybu1-us-west1-a-xlkb-)?yb-(master|tserver)(-\d+)?-\d+$'
+universeImage:
+  tag: 2026.1.3.3-b3
+master:
+  rpcAddresses: m0:7100,m1:7100
+  httpAddresses: m0:7000,m1:7000
+  minAvailable: 2
+tserver:
+  minAvailable: 1
+dbTls:
+  caCert: Y2E=
+db:
+  localSocket: /tmp/.yb.*:5433/.s.PGSQL.5433
+  passwordSecret:
+    name: db-password

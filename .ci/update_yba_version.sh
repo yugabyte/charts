@@ -62,6 +62,12 @@ echo "Updating file: 'stable/yugaware/Chart.yaml' with version: " \
 sed -i "s/^version: .*/version: ${chart_release_version}/g" "stable/yugaware/Chart.yaml"
 sed -i "s/^appVersion: .*/appVersion: ${docker_image_tag}/g" "stable/yugaware/Chart.yaml"
 
+# drain-guard's image is built with YBA; its chart takes the image tag from appVersion
+echo "Updating file: 'stable/yb-drain-guard/Chart.yaml' with version: " \
+  "'${chart_release_version}', appVersion: '${docker_image_tag}'"
+sed -i "s/^version: .*/version: ${chart_release_version}/g" "stable/yb-drain-guard/Chart.yaml"
+sed -i "s/^appVersion: .*/appVersion: ${docker_image_tag}/g" "stable/yb-drain-guard/Chart.yaml"
+
 # Update tag in values.yaml
 echo "Updating file: 'stable/yugaware/values.yaml' with tag: '${docker_image_tag}'"
 sed -i "s/^  tag: .*/  tag: ${docker_image_tag}/g" "stable/yugaware/values.yaml"

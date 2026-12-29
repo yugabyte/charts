@@ -1,0 +1,193 @@
+# One template per suite: Helm renders templates in no fixed order, and reports only the first failure.
+suite: values validation in deployment
+values:
+- values.yaml
+templates:
+- templates/deployment.yaml
+tests:
+- it: accepts every tunable
+  set:
+    config:
+      lock-ttl: 50s
+      validation-wait: 19s
+      request-deadline: 24s
+      check-timeout: 41s
+      eviction-settle-timeout: 8m
+      uptime-report-lag: 7s
+      follower-lag-bound: 900ms
+      heartbeat-timeout: 16s
+      db-name: other
+      db-user: other_user
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[0].args
+      content: --lock-ttl=50s
+  - contains:
+      path: spec.template.spec.containers[0].args
+      content: --db-user=other_user
+
+- it: needs no CA with TLS off
+  set:
+    db.auth: password
+    db.hosts: t0:5433
+    db.sslMode: disable
+    dbTls.caCert: ""
+  asserts:
+  - contains:
+      path: spec.template.spec.containers[0].args
+      content: --db-sslmode=disable
+
+- it: requires universeId
+  set:
+    universeId: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: universeId is required
+
+- it: requires cluster
+  set:
+    cluster: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: cluster is required
+
+- it: requires guardedPodNameRegex
+  set:
+    guardedPodNameRegex: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: guardedPodNameRegex is required
+
+- it: requires universeImage.tag
+  set:
+    universeImage.tag: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: universeImage.tag is required
+
+- it: requires master.rpcAddresses
+  set:
+    master.rpcAddresses: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: master.rpcAddresses is required
+
+- it: requires master.httpAddresses
+  set:
+    master.httpAddresses: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: master.httpAddresses is required
+
+- it: requires db.localSocket for local
+  set:
+    db.localSocket: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: db.localSocket is required
+
+- it: requires db.hosts for password
+  set:
+    db.auth: password
+  asserts:
+  - failedTemplate:
+      errorPattern: db.hosts is required when db.auth is password
+
+- it: requires the password Secret for local
+  set:
+    db.passwordSecret.name: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: db.passwordSecret.name is required when db.auth is local
+
+- it: requires the client certificate for cert
+  set:
+    db.auth: cert
+    db.hosts: t0:5433
+  asserts:
+  - failedTemplate:
+      errorPattern: db.clientCertSecretName is required
+
+- it: requires a name for an existing service account
+  set:
+    serviceAccount.create: false
+  asserts:
+  - failedTemplate:
+      errorPattern: serviceAccount.name is required
+---
+suite: values validation in validation
+values:
+- values.yaml
+templates:
+- templates/validation.yaml
+tests:
+- it: refuses a flag the chart sets
+  set:
+    config:
+      listen: ":1"
+  asserts:
+  - failedTemplate:
+      errorPattern: config must not set "listen"
+
+- it: refuses a misspelled tunable
+  set:
+    config:
+      lock_ttl: 45s
+  asserts:
+  - failedTemplate:
+      errorPattern: config must not set "lock_ttl"
+
+- it: refuses an unknown db.auth
+  set:
+    db.auth: trust
+  asserts:
+  - failedTemplate:
+      errorPattern: db.auth is "trust"
+
+- it: requires master.minAvailable
+  set:
+    master.minAvailable: 0
+  asserts:
+  - failedTemplate:
+      errorPattern: master.minAvailable and tserver.minAvailable are required
+
+- it: requires tserver.minAvailable
+  set:
+    tserver.minAvailable: null
+  asserts:
+  - failedTemplate:
+      errorPattern: master.minAvailable and tserver.minAvailable are required
+
+- it: refuses to verify the database without a CA
+  set:
+    db.auth: password
+    dbTls.caCert: ""
+  asserts:
+  - failedTemplate:
+      errorPattern: db.sslMode verify-full needs the universe's CA
+---
+suite: values validation in webhook
+values:
+- values.yaml
+templates:
+- templates/webhook.yaml
+tests:
+- it: requires caBundle with an existing webhook certificate
+  set:
+    webhook.existingTlsSecret: mine
+  asserts:
+  - failedTemplate:
+      errorPattern: webhook.caBundle is required
+---
+suite: values validation in webhook-certificate
+values:
+- values.yaml
+templates:
+- templates/webhook-certificate.yaml
+tests:
+- it: requires an issuer with cert-manager
+  set:
+    webhook.certManager.enabled: true
+  asserts:
+  - failedTemplate:
+      errorPattern: webhook.certManager.issuerRef.name is required

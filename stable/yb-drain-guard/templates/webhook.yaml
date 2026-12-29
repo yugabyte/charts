@@ -1,0 +1,81 @@
+{{- $webhook := .Values.webhook }}
+{{- $certManager := and $webhook.certManager.enabled (not $webhook.existingTlsSecret) }}
+{{- $caBundle := $webhook.caBundle }}
+{{- if $webhook.existingTlsSecret }}
+  {{- $caBundle = required "webhook.caBundle is required with webhook.existingTlsSecret" $caBundle }}
+{{- else if not $certManager }}
+  {{- /* The Secret and caBundle are in one template because each genCA call returns a new CA.
+         An upgrade keeps the existing pair: the API server would trust a new CA at once, while the
+         pods would serve the old certificate until the kubelet updates the mounted Secret. */}}
+  {{- $name := include "drainGuard.webhookTlsSecret" . }}
+  {{- $tls := (lookup "v1" "Secret" .Release.Namespace $name).data | default dict }}
+  {{- if not (and (get $tls "tls.crt") (get $tls "tls.key") (get $tls "ca.crt")) }}
+    {{- $host := printf "%s.%s.svc" .Release.Name .Release.Namespace }}
+    {{- $ca := genCA (printf "%s-ca" .Release.Name) 3650 }}
+    {{- $cert := genSignedCert $host nil (list $host) 3650 $ca }}
+    {{- $tls = dict "tls.crt" ($cert.Cert | b64enc) "tls.key" ($cert.Key | b64enc) "ca.crt" ($ca.Cert | b64enc) }}
+  {{- end }}
+  {{- $caBundle = get $tls "ca.crt" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "drainGuard.labels" . | nindent 4 }}
+type: kubernetes.io/tls
+data:
+  {{- range $key := list "tls.crt" "tls.key" "ca.crt" }}
+  {{ $key }}: {{ get $tls $key }}
+  {{- end }}
+{{- end }}
+{{- if $webhook.enabled }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingWebhookConfiguration
+metadata:
+  name: {{ .Release.Namespace }}-{{ .Release.Name }}
+  labels:
+    {{- include "drainGuard.labels" . | nindent 4 }}
+    yugabyte.io/drain-guard-scope: namespace
+  {{- if $certManager }}
+  annotations:
+    cert-manager.io/inject-ca-from: {{ .Release.Namespace }}/{{ .Release.Name }}
+  {{- end }}
+webhooks:
+  - name: eviction.drain-guard.yugabyte.com
+    admissionReviewVersions: ["v1"]
+    clientConfig:
+      service:
+        name: {{ .Release.Name }}
+        namespace: {{ .Release.Namespace }}
+        path: /validate
+        port: 443
+      {{- with $caBundle }}
+      caBundle: {{ . }}
+      {{- end }}
+    rules:
+      - operations: ["CREATE"]
+        apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods/eviction"]
+        scope: Namespaced
+    matchPolicy: Equivalent
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+    {{- $useMatchConditions := $webhook.useMatchConditions }}
+    {{- if or (kindIs "invalid" $useMatchConditions) (eq (toString $useMatchConditions) "") }}
+      {{- $useMatchConditions = semverCompare ">=1.28-0" .Capabilities.KubeVersion.Version }}
+    {{- end }}
+    {{- if $useMatchConditions }}
+    matchConditions:
+      - name: target-master-or-tserver
+        expression: {{ printf "request.name.matches(r'%s')" .Values.guardedPodNameRegex | quote }}
+      - name: not-dry-run
+        expression: "!request.dryRun"
+    {{- end }}
+    sideEffects: NoneOnDryRun
+    timeoutSeconds: 30
+    failurePolicy: Fail
+{{- end }}
