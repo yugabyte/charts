@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/quintush/helm-unittest/master/schema/helm-testsuite.json
+suite: yb-cleanup sidecar
+tests:
+- it: mounts every tserver data volume at the main container's paths
+  template: templates/service.yaml
+  set:
+    oldNamingStyle: true
+    storage.tserver.count: 3
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name=="yb-cleanup")].volumeMounts
+      value:
+      - name: datadir0
+        mountPath: /home/yugabyte/
+        subPath: yb-data
+      - name: datadir0
+        mountPath: /var/yugabyte/cores
+        subPath: cores
+      - name: datadir0
+        mountPath: /mnt/disk0
+      - name: datadir1
+        mountPath: /mnt/disk1
+      - name: datadir2
+        mountPath: /mnt/disk2
+
+- it: mounts the master's own volume count and names on masters
+  template: templates/service.yaml
+  set:
+    oldNamingStyle: false
+    storage.master.count: 1
+    storage.tserver.count: 3
+  documentSelector:
+    path: metadata.name
+    value: RELEASE-NAME-yugabyte-yb-master
+  asserts:
+  - equal:
+      path: spec.template.spec.containers[?(@.name=="yb-cleanup")].volumeMounts
+      value:
+      - name: RELEASE-NAME-yugabyte-datadir0
+        mountPath: /home/yugabyte/
+        subPath: yb-data
+      - name: RELEASE-NAME-yugabyte-datadir0
+        mountPath: /var/yugabyte/cores
+        subPath: cores
+      - name: RELEASE-NAME-yugabyte-datadir0
+        mountPath: /mnt/disk0
+
+- it: has no yb-cleanup sidecar on ephemeral storage
+  template: templates/service.yaml
+  set:
+    oldNamingStyle: true
+    storage.ephemeral: true
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver
+  asserts:
+  - notExists:
+      path: spec.template.spec.containers[?(@.name=="yb-cleanup")]
