@@ -1,0 +1,89 @@
+suite: cert-manager issuer group
+templates:
+- templates/certificates.yaml
+set:
+  tls.enabled: true
+  tls.certManager.enabled: true
+tests:
+- it: sets a non-null group on node certificates for the built-in Issuer
+  documentSelector:
+    path: metadata.name
+    value: yb-master-yugabyte-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: cert-manager.io
+- it: sets a non-null group on the client certificate with a ClusterIssuer
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useClusterIssuer: true
+  documentSelector:
+    path: metadata.name
+    value: yugabyte-tls-client-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: cert-manager.io
+- it: preserves an external issuer group
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useCustomIssuer: true
+    tls.certManager.customIssuer.group: pki.example.org
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver-yugabyte-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef.group
+      value: pki.example.org
+- it: keeps the configured namespaced Issuer when using release-prefixed names
+  release:
+    name: retry
+  set:
+    oldNamingStyle: false
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.issuer: database-issuer
+  documentSelector:
+    path: metadata.name
+    value: retry-yugabyte-yb-master-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef
+      value:
+        name: database-issuer
+        kind: Issuer
+        group: cert-manager.io
+- it: uses the default group for a custom reference with an empty group
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useCustomIssuer: true
+    tls.certManager.customIssuer.name: shared-ca
+    tls.certManager.customIssuer.kind: ClusterIssuer
+    tls.certManager.customIssuer.group: ""
+  documentSelector:
+    path: metadata.name
+    value: yb-tserver-yugabyte-tls-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef
+      value:
+        name: shared-ca
+        kind: ClusterIssuer
+        group: cert-manager.io
+- it: preserves the entire external issuer reference on the client certificate
+  set:
+    tls.certManager.bootstrapSelfsigned: false
+    tls.certManager.useCustomIssuer: true
+    tls.certManager.customIssuer.name: external-ca
+    tls.certManager.customIssuer.kind: ExternalIssuer
+    tls.certManager.customIssuer.group: pki.example.org
+  documentSelector:
+    path: metadata.name
+    value: yugabyte-tls-client-cert
+  asserts:
+  - equal:
+      path: spec.issuerRef
+      value:
+        name: external-ca
+        kind: ExternalIssuer
+        group: pki.example.org
